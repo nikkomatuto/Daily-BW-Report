@@ -1,0 +1,2742 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolarWinds Daily DIA Bandwidth Utilization Analyzer</title>
+  <!-- Early Theme Initialization (Default: Dark Mode) -->
+  <script>
+    (function () {
+      let pref = 'dark';
+      try {
+        const saved = localStorage.getItem('sw_bw_theme_pref');
+        if (saved === 'dark' || saved === 'light' || saved === 'system') {
+          pref = saved;
+        }
+      } catch (e) {}
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const useDark = pref === 'dark' || (pref === 'system' && prefersDark);
+      document.documentElement.classList.toggle('dark', useDark);
+    })();
+  </script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- SheetJS Primary CDN + Automatic Fallback -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script>
+    if (typeof window.XLSX === 'undefined') {
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"><\/script>');
+    }
+  </script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            navy: '#1E3A8A',
+            navyBar: '#2B458F',
+            amberBar: '#D96B16',
+            tealBar: '#1E9E89',
+            crimson: '#DC2626',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .drop-zone-active {
+      border-color: #3B82F6 !important;
+      background-color: rgba(59, 130, 246, 0.08) !important;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    .dark ::-webkit-scrollbar-track {
+      background: #0F172A;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    .dark ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+    .dark ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
+
+  <!-- Hidden Global File Input (permanently mounted) -->
+  <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+
+  <!-- Top Header Bar -->
+  <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-xs transition-colors">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-navy dark:bg-blue-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+          </svg>
+        </div>
+        <div>
+          <h1 id="pageTitle" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-tight">SolarWinds Daily DIA Bandwidth Utilization Analyzer</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Executive Capacity Report &amp; Threshold Breach Monitor &bull; 100% Client-Side</p>
+        </div>
+      </div>
+
+      <!-- Permanently Mounted Header Actions & Appearance Toggle -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Appearance Settings Segmented Toggle (Default: Dark) -->
+        <div role="group" aria-label="Appearance settings" class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1">
+          <button type="button" data-theme-btn="dark" title="Dark Mode (Default)" class="theme-mode-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+            </svg>
+            <span>Dark</span>
+          </button>
+          <button type="button" data-theme-btn="light" title="Light Mode" class="theme-mode-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+            </svg>
+            <span>Light</span>
+          </button>
+          <button type="button" data-theme-btn="system" title="System Default" class="theme-mode-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25" />
+            </svg>
+            <span>System</span>
+          </button>
+        </div>
+
+        <button id="btnHeaderUpload" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-navy dark:bg-blue-600 text-white hover:bg-blue-900 dark:hover:bg-blue-500 transition shadow-sm cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+          </svg>
+          Upload SolarWinds File (.xlsx / .csv)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Workspace Layout: Left Sidebar + Main Content -->
+  <div class="flex-1 flex flex-col lg:flex-row w-full max-w-[1600px] mx-auto">
+
+    <!-- Left Side Navigation Panel -->
+    <aside aria-label="Analyzer Pages" class="w-full lg:w-72 xl:w-80 shrink-0 bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-4 lg:py-6 transition-colors">
+      <div class="lg:sticky lg:top-24 space-y-3">
+        <div class="px-2">
+          <p class="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Analyzer Pages</p>
+        </div>
+        <nav class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+          <button type="button" data-page="DIA" class="page-tab-btn w-full text-left flex items-start gap-2.5 px-3.5 py-3 rounded-xl text-xs font-bold transition cursor-pointer bg-navy text-white shadow-sm">
+            <span data-page-dot="DIA" class="w-2.5 h-2.5 rounded-full bg-white/40 mt-0.5 shrink-0"></span>
+            <span class="leading-snug">SolarWinds Daily DIA Bandwidth Utilization Analyzer</span>
+          </button>
+          <button type="button" data-page="iMPLS" class="page-tab-btn w-full text-left flex items-start gap-2.5 px-3.5 py-3 rounded-xl text-xs font-semibold transition cursor-pointer bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <span data-page-dot="iMPLS" class="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 mt-0.5 shrink-0"></span>
+            <span class="leading-snug">SolarWinds Daily iMPLS Bandwidth Utilization Analyzer</span>
+          </button>
+          <button type="button" data-page="Metro-E" class="page-tab-btn w-full text-left flex items-start gap-2.5 px-3.5 py-3 rounded-xl text-xs font-semibold transition cursor-pointer bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <span data-page-dot="Metro-E" class="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 mt-0.5 shrink-0"></span>
+            <span class="leading-snug">SolarWinds Daily Metro-E Bandwidth Utilization Analyzer</span>
+          </button>
+          <button type="button" data-page="MPLS" class="page-tab-btn w-full text-left flex items-start gap-2.5 px-3.5 py-3 rounded-xl text-xs font-semibold transition cursor-pointer bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <span data-page-dot="MPLS" class="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 mt-0.5 shrink-0"></span>
+            <span class="leading-snug">SolarWinds Daily MPLS Bandwidth Utilization Analyzer</span>
+          </button>
+
+          <!-- Combined Summary Tab Divider -->
+          <div class="col-span-full pt-2 mt-1 border-t border-slate-200 dark:border-slate-800">
+            <p class="px-2 mb-2 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Consolidated View</p>
+            <button type="button" data-page="ALL" class="page-tab-btn w-full text-left flex items-start justify-between gap-2 px-3.5 py-3 rounded-xl text-xs font-semibold transition cursor-pointer bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <span class="flex items-start gap-2.5 min-w-0">
+                <span data-page-dot="ALL" class="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 mt-0.5 shrink-0"></span>
+                <span class="leading-snug">Combined All Circuits Daily Summary</span>
+              </span>
+              <span id="combinedCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 shrink-0">0/4</span>
+            </button>
+          </div>
+        </nav>
+        <div class="hidden lg:block px-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <p class="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed">
+            <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1 align-middle"></span>
+            Green indicator shows pages with an uploaded file loaded in memory.
+          </p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+
+      <!-- Upload Dropzone & File Status Card -->
+      <section id="dropZone" role="button" tabindex="0" class="bg-white dark:bg-slate-900 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-navy/60 dark:hover:border-blue-500/70 transition p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 cursor-pointer shadow-xs">
+        <div class="flex items-start sm:items-center gap-3.5 min-w-0">
+          <div class="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/70 text-navy dark:text-blue-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <span id="fileStatusDot" class="inline-block w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0"></span>
+              <span id="loadedFileName" class="font-bold text-slate-800 dark:text-slate-100 truncate">No file uploaded yet</span>
+              <span id="loadedStatsSep" class="hidden text-slate-300 dark:text-slate-600">&bull;</span>
+              <span id="loadedFileStats" class="hidden text-slate-600 dark:text-slate-300 font-medium"></span>
+              <span id="loadedDateSep" class="hidden text-slate-300 dark:text-slate-600">&bull;</span>
+              <span id="loadedDateRange" class="hidden text-slate-500 dark:text-slate-400 font-medium"></span>
+            </div>
+            <p id="dropZoneHint" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Upload or drag &amp; drop a SolarWinds DIA <code class="font-semibold">.xlsx</code>, <code class="font-semibold">.xls</code>, or <code class="font-semibold">.csv</code> export to generate the executive utilization graph and threshold breach table.</p>
+          </div>
+        </div>
+        <span class="inline-flex items-center justify-center px-4 py-2 rounded-xl text-xs font-semibold bg-navy dark:bg-blue-600 text-white hover:bg-blue-900 dark:hover:bg-blue-500 transition shrink-0">
+          Browse File
+        </span>
+      </section>
+
+      <!-- Combined Page Readiness & One-Click Report Card (Shown Only on Combined Tab) -->
+      <section id="combinedStatusCard" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="flex items-start gap-3.5">
+            <div id="combinedStatusIcon" class="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/70 text-navy dark:text-blue-400 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+              </svg>
+            </div>
+            <div>
+              <h2 id="combinedStatusTitle" class="text-sm font-bold text-slate-900 dark:text-white">Combined Report Waiting for All 4 Circuit Uploads</h2>
+              <p id="combinedStatusSub" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Upload SolarWinds files in all 4 tabs (DIA, iMPLS, Metro-E, MPLS) to automatically generate the consolidated executive report and breach table.</p>
+            </div>
+          </div>
+
+          <!-- One-Click Full Report Copy/Download (Visible Once All 4 Files Are Loaded) -->
+          <div id="combinedFullActions" class="hidden flex flex-wrap items-center gap-2 shrink-0">
+            <button id="btnCopyFullReportImg" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-navy dark:bg-blue-600 text-white hover:bg-blue-900 dark:hover:bg-blue-500 transition shadow-xs cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
+              </svg>
+              Copy Full Report (Chart + Table)
+            </button>
+            <button id="btnDownloadFullReportPng" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              Download Full Report PNG
+            </button>
+          </div>
+        </div>
+
+        <!-- 4-Tab Upload Checklist Grid -->
+        <div id="combinedChecklist" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"></div>
+      </section>
+
+      <!-- Results Container (Hidden Until a File Is Uploaded on the Active Page) -->
+      <div id="resultsContainer" class="hidden space-y-5">
+
+        <!-- Controls Bar -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:px-5">
+          <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-4 sm:gap-6">
+              <!-- Threshold Selector -->
+              <div class="flex flex-wrap items-center gap-2">
+                <label for="thresholdInput" class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Threshold:</label>
+                <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5">
+                  <button type="button" data-threshold="50" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">50%</button>
+                  <button type="button" data-threshold="60" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">60%</button>
+                  <button type="button" data-threshold="70" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">70%</button>
+                  <button type="button" data-threshold="80" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-navy dark:text-white shadow-sm transition cursor-pointer">80%</button>
+                  <button type="button" data-threshold="90" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">90%</button>
+                </div>
+                <div class="relative flex items-center">
+                  <input id="thresholdInput" type="number" min="1" max="100" step="1" value="80" class="w-16 pl-2.5 pr-6 py-1.5 text-xs font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy/20 dark:focus:ring-blue-500/30 focus:border-navy dark:focus:border-blue-500" />
+                  <span class="absolute right-2 text-xs font-semibold text-slate-400 dark:text-slate-500 pointer-events-none">%</span>
+                </div>
+              </div>
+
+              <!-- Top N Selector -->
+              <div class="flex items-center gap-2">
+                <label for="topNSelect" class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Chart Display:</label>
+                <select id="topNSelect" class="px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy/20 dark:focus:ring-blue-500/30 focus:border-navy dark:focus:border-blue-500 cursor-pointer">
+                  <option value="10" selected>Top 10 Circuits</option>
+                  <option value="15">Top 15 Circuits</option>
+                  <option value="20">Top 20 Circuits</option>
+                  <option value="all">All Circuits</option>
+                </select>
+              </div>
+
+              <!-- Sort By Selector -->
+              <div class="flex items-center gap-2">
+                <label for="sortBySelect" class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Sort By:</label>
+                <select id="sortBySelect" class="px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy/20 dark:focus:ring-blue-500/30 focus:border-navy dark:focus:border-blue-500 cursor-pointer">
+                  <option value="avg" selected>Total Average bps / Available Bandwidth (%)</option>
+                  <option value="rx">Peak Receive bps / Available Bandwidth (%)</option>
+                  <option value="tx">Peak Transmit bps / Available Bandwidth (%)</option>
+                  <option value="maxDir">Highest Peak (Receive or Transmit %)</option>
+                  <option value="capacity">Subscribed Bandwidth (Mbps)</option>
+                  <option value="name">Site Code - Carrier (A–Z)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Executive KPI Strip (4 Cards) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+            <p id="kpiCircuitsLabel" class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total DIA Circuits</p>
+            <p id="kpiCircuitsSites" class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">—</p>
+            <p id="kpiSitesSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Across 0 unique sites</p>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+            <p id="kpiBreachLabel" class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Threshold Breaches (&ge; 80%)</p>
+            <div class="flex items-center gap-2 mt-1">
+              <p id="kpiBreachCount" class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">—</p>
+              <span id="kpiBreachPill" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">Healthy</span>
+            </div>
+            <p id="kpiBreachSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">0 continuous event windows</p>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+            <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Fleet Peak Utilization</p>
+            <p id="kpiFleetPeak" class="text-2xl font-extrabold text-amberBar dark:text-orange-400 mt-1">—</p>
+            <p id="kpiFleetPeakSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">Highest directional peak</p>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+            <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Provisioned Capacity</p>
+            <p id="kpiTotalCapacity" class="text-2xl font-extrabold text-navy dark:text-blue-400 mt-1">—</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Aggregate subscribed bandwidth</p>
+          </div>
+        </section>
+
+        <!-- Section 1: Executive Bar Graph Card -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-5 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900 dark:text-white">Executive Bandwidth Utilization Chart</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">High-DPI presentation canvas ready for slide decks &amp; daily status emails</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnCopyChartImg" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
+                </svg>
+                Copy Chart Image
+              </button>
+              <button id="btnDownloadPng" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-navy dark:bg-blue-600 text-white hover:bg-blue-900 dark:hover:bg-blue-500 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+                Download Chart PNG
+              </button>
+            </div>
+          </div>
+
+          <div class="p-4 sm:p-6 overflow-x-auto">
+            <canvas id="executiveChartCanvas" class="w-full block rounded-xl"></canvas>
+          </div>
+        </section>
+
+        <!-- Section 2: Breach Table Card -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/50">
+            <div>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h2 id="breachTableTitle" class="text-base font-bold text-slate-900 dark:text-white">Circuits Exceeding &ge; 80% Peak Receive or Transmit Utilization</h2>
+                <span id="breachCountBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">0 Breaches</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Consecutive breaching intervals for the same circuit are merged into continuous duration windows.</p>
+            </div>
+
+            <!-- Table Copy & Export Buttons -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnCopyTableHtml" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125m19.5 0v1.5c0 .621-.504 1.125-1.125 1.125M2.25 5.625v1.5c0 .621.504 1.125 1.125 1.125m0 0h17.25m-17.25 0h7.5c.621 0 1.125.504 1.125 1.125M3.375 8.25c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m17.25-3.75h-7.5c-.621 0-1.125.504-1.125 1.125m8.625-1.125c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125" />
+                </svg>
+                Copy as Table
+              </button>
+              <button id="btnCopyTableImg" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-navy dark:bg-blue-600 text-white hover:bg-blue-900 dark:hover:bg-blue-500 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                </svg>
+                Copy as Image
+              </button>
+              <button id="btnDownloadTablePng" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+                Download Table PNG
+              </button>
+              <button id="btnExportCsv" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m.75 12l3 3m0 0l3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                </svg>
+                Export CSV
+              </button>
+            </div>
+          </div>
+
+          <!-- Healthy Empty State -->
+          <div id="breachEmptyState" class="hidden p-8 text-center">
+            <div class="max-w-xl mx-auto bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-2xl p-6">
+              <div class="w-11 h-11 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <h3 id="emptyStateHeadline" class="text-sm font-bold text-emerald-900 dark:text-emerald-200">All DIA circuits operated safely below the 80% threshold — 0 breach events detected.</h3>
+              <p id="emptyStatePeaks" class="text-xs font-medium text-emerald-800 dark:text-emerald-300 mt-1.5"></p>
+              <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1">Lower the threshold above to inspect near-threshold peaks.</p>
+              <button id="btnQuick70" type="button" class="mt-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition cursor-pointer">
+                Inspect &ge; 70% Peaks
+              </button>
+            </div>
+          </div>
+
+          <!-- Breach Data Table -->
+          <div id="breachTableWrapper" class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 uppercase tracking-wider font-semibold">
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">Site Code</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Circuit Type</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Carrier Name</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Site Code w/ Carrier name</th>
+                  <th class="px-4 py-3 whitespace-nowrap text-right">Subscribed Bandwidth (Mbps)</th>
+                  <th class="px-4 py-3 whitespace-nowrap text-right">Peak Receive (bps)</th>
+                  <th class="px-4 py-3 whitespace-nowrap text-right">Peak Transmit (bps)</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Peak Duration</th>
+                </tr>
+              </thead>
+              <tbody id="breachTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Section 3: Standalone DIA Peak Receive Utilization (Mbps) Summary Table (DIA Tab Only) -->
+        <section id="diaPeakRxSection" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/50">
+            <div>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h2 class="text-base font-bold text-slate-900 dark:text-white">DIA Peak Receive Utilization (Mbps) Summary</h2>
+                <span id="diaPeakRxCountBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 dark:bg-blue-950/80 text-navy dark:text-blue-300">0 Circuits</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Standalone summary of every uploaded DIA circuit ranked by highest 24-hour Peak Receive throughput (Mbps).</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="relative">
+                <input id="diaPeakRxSearch" type="text" placeholder="Filter site, carrier, node..." class="w-48 pl-3 pr-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy/20 dark:focus:ring-blue-500/30 focus:border-navy dark:focus:border-blue-500" />
+              </div>
+              <button id="btnCopyDiaPeakRxHtml" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125m19.5 0v1.5c0 .621-.504 1.125-1.125 1.125M2.25 5.625v1.5c0 .621.504 1.125 1.125 1.125m0 0h17.25m-17.25 0h7.5c.621 0 1.125.504 1.125 1.125M3.375 8.25c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m17.25-3.75h-7.5c-.621 0-1.125.504-1.125 1.125m8.625-1.125c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125" />
+                </svg>
+                Copy as Table
+              </button>
+              <button id="btnCopyDiaPeakRxImg" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-navy dark:bg-blue-600 text-white hover:bg-blue-900 dark:hover:bg-blue-500 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                </svg>
+                Copy as Image
+              </button>
+              <button id="btnDownloadDiaPeakRxPng" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+                Download PNG
+              </button>
+              <button id="btnExportDiaPeakRxCsv" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m.75 12l3 3m0 0l3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                </svg>
+                Export CSV
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 uppercase tracking-wider font-semibold">
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap text-center w-12">#</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Site Code</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Carrier Name</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Node</th>
+                  <th class="px-4 py-3 whitespace-nowrap text-right">Subscribed Bandwidth (Mbps)</th>
+                  <th class="px-4 py-3 whitespace-nowrap text-right">Peak Receive (Mbps)</th>
+                  <th class="px-4 py-3 whitespace-nowrap text-right">Peak Receive (%)</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Peak Timestamp</th>
+                </tr>
+              </thead>
+              <tbody id="diaPeakRxTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Footer -->
+  <footer class="mt-auto py-4 text-center text-xs text-slate-400 dark:text-slate-500 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-colors">
+    <span id="footerTitle">SolarWinds Daily DIA Bandwidth Utilization Analyzer</span> &bull; All processing runs locally in your browser
+  </footer>
+
+  <!-- Bottom-Right Toast Notification -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 max-w-md w-full pointer-events-none flex flex-col items-end gap-2"></div>
+
+  <script>
+    // =========================================================================
+    // Appearance Settings (Dark Mode Default, Light Mode, System Default)
+    // =========================================================================
+    const THEME_STORAGE_KEY = 'sw_bw_theme_pref';
+    let currentThemePref = 'dark';
+    try {
+      const savedPref = localStorage.getItem(THEME_STORAGE_KEY);
+      if (savedPref === 'dark' || savedPref === 'light' || savedPref === 'system') {
+        currentThemePref = savedPref;
+      }
+    } catch (e) {}
+
+    const systemDarkQuery = window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
+
+    function isDarkThemeActive() {
+      if (currentThemePref === 'dark') return true;
+      if (currentThemePref === 'light') return false;
+      return systemDarkQuery ? systemDarkQuery.matches : true;
+    }
+
+    function applyThemePreference(pref, notify = false) {
+      if (pref === 'dark' || pref === 'light' || pref === 'system') {
+        currentThemePref = pref;
+      }
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, currentThemePref);
+      } catch (e) {}
+
+      const useDark = isDarkThemeActive();
+      document.documentElement.classList.toggle('dark', useDark);
+
+      document.querySelectorAll('.theme-mode-btn').forEach((btn) => {
+        const mode = btn.getAttribute('data-theme-btn');
+        const isActive = mode === currentThemePref;
+        btn.className = isActive
+          ? 'theme-mode-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-navy dark:text-white shadow-xs transition cursor-pointer'
+          : 'theme-mode-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer';
+      });
+
+      // Redraw active canvas chart if loaded so canvas palette matches active theme
+      if (typeof getActiveState === 'function' && pagesState && getActiveState().circuits.length > 0) {
+        renderExecutiveChart();
+      }
+
+      if (notify) {
+        const label =
+          currentThemePref === 'system'
+            ? `System Default (${useDark ? 'Dark' : 'Light'})`
+            : currentThemePref === 'dark'
+              ? 'Dark Mode'
+              : 'Light Mode';
+        showToast(`Appearance set to ${label}`, 'info');
+      }
+    }
+
+    // =========================================================================
+    // Multi-Page Configuration & Independent Per-Page State
+    // =========================================================================
+    const PAGE_CONFIGS = {
+      DIA: {
+        id: 'DIA',
+        shortName: 'DIA',
+        fullTitle: 'SolarWinds Daily DIA Bandwidth Utilization Analyzer',
+        filePrefix: 'DIA',
+        isCombined: false,
+      },
+      iMPLS: {
+        id: 'iMPLS',
+        shortName: 'iMPLS',
+        fullTitle: 'SolarWinds Daily iMPLS Bandwidth Utilization Analyzer',
+        filePrefix: 'iMPLS',
+        isCombined: false,
+      },
+      'Metro-E': {
+        id: 'Metro-E',
+        shortName: 'Metro-E',
+        fullTitle: 'SolarWinds Daily Metro-E Bandwidth Utilization Analyzer',
+        filePrefix: 'Metro-E',
+        isCombined: false,
+      },
+      MPLS: {
+        id: 'MPLS',
+        shortName: 'MPLS',
+        fullTitle: 'SolarWinds Daily MPLS Bandwidth Utilization Analyzer',
+        filePrefix: 'MPLS',
+        isCombined: false,
+      },
+      ALL: {
+        id: 'ALL',
+        shortName: 'All Circuits',
+        fullTitle: 'SolarWinds Combined Daily Bandwidth Utilization Summary',
+        filePrefix: 'Combined_All_Circuits',
+        isCombined: true,
+      },
+    };
+
+    const SOURCE_PAGE_IDS = ['DIA', 'iMPLS', 'Metro-E', 'MPLS'];
+
+    function createEmptyPageState(cfg) {
+      return {
+        ...cfg,
+        fileName: '',
+        rawRows: [],
+        circuits: [],
+        breaches: [],
+        threshold: 80,
+        topN: 10,
+        sortBy: 'avg',
+        dateRangeText: '',
+        minDate: null,
+        maxDate: null,
+      };
+    }
+
+    const pagesState = {
+      DIA: createEmptyPageState(PAGE_CONFIGS.DIA),
+      iMPLS: createEmptyPageState(PAGE_CONFIGS.iMPLS),
+      'Metro-E': createEmptyPageState(PAGE_CONFIGS['Metro-E']),
+      MPLS: createEmptyPageState(PAGE_CONFIGS.MPLS),
+      ALL: createEmptyPageState(PAGE_CONFIGS.ALL),
+    };
+
+    let activePageId = 'DIA';
+
+    function getActiveState() {
+      return pagesState[activePageId];
+    }
+
+    // =========================================================================
+    // DOM References
+    // =========================================================================
+    const fileInput = document.getElementById('fileInput');
+    const pageTitle = document.getElementById('pageTitle');
+    const footerTitle = document.getElementById('footerTitle');
+    const btnHeaderUpload = document.getElementById('btnHeaderUpload');
+    const pageTabButtons = document.querySelectorAll('.page-tab-btn');
+    const themeModeButtons = document.querySelectorAll('.theme-mode-btn');
+
+    const dropZone = document.getElementById('dropZone');
+    const fileStatusDot = document.getElementById('fileStatusDot');
+    const loadedFileName = document.getElementById('loadedFileName');
+    const loadedStatsSep = document.getElementById('loadedStatsSep');
+    const loadedFileStats = document.getElementById('loadedFileStats');
+    const loadedDateSep = document.getElementById('loadedDateSep');
+    const loadedDateRange = document.getElementById('loadedDateRange');
+    const dropZoneHint = document.getElementById('dropZoneHint');
+
+    const combinedStatusCard = document.getElementById('combinedStatusCard');
+    const combinedStatusIcon = document.getElementById('combinedStatusIcon');
+    const combinedStatusTitle = document.getElementById('combinedStatusTitle');
+    const combinedStatusSub = document.getElementById('combinedStatusSub');
+    const combinedFullActions = document.getElementById('combinedFullActions');
+    const combinedChecklist = document.getElementById('combinedChecklist');
+    const combinedCountBadge = document.getElementById('combinedCountBadge');
+    const btnCopyFullReportImg = document.getElementById('btnCopyFullReportImg');
+    const btnDownloadFullReportPng = document.getElementById('btnDownloadFullReportPng');
+
+    const resultsContainer = document.getElementById('resultsContainer');
+    const presetButtons = document.querySelectorAll('.preset-btn');
+    const thresholdInput = document.getElementById('thresholdInput');
+    const topNSelect = document.getElementById('topNSelect');
+    const sortBySelect = document.getElementById('sortBySelect');
+
+    const kpiCircuitsLabel = document.getElementById('kpiCircuitsLabel');
+    const kpiCircuitsSites = document.getElementById('kpiCircuitsSites');
+    const kpiSitesSub = document.getElementById('kpiSitesSub');
+    const kpiBreachLabel = document.getElementById('kpiBreachLabel');
+    const kpiBreachCount = document.getElementById('kpiBreachCount');
+    const kpiBreachPill = document.getElementById('kpiBreachPill');
+    const kpiBreachSub = document.getElementById('kpiBreachSub');
+    const kpiFleetPeak = document.getElementById('kpiFleetPeak');
+    const kpiFleetPeakSub = document.getElementById('kpiFleetPeakSub');
+    const kpiTotalCapacity = document.getElementById('kpiTotalCapacity');
+
+    const canvas = document.getElementById('executiveChartCanvas');
+    const btnCopyChartImg = document.getElementById('btnCopyChartImg');
+    const btnDownloadPng = document.getElementById('btnDownloadPng');
+
+    const breachTableTitle = document.getElementById('breachTableTitle');
+    const breachCountBadge = document.getElementById('breachCountBadge');
+    const breachEmptyState = document.getElementById('breachEmptyState');
+    const emptyStateHeadline = document.getElementById('emptyStateHeadline');
+    const emptyStatePeaks = document.getElementById('emptyStatePeaks');
+    const btnQuick70 = document.getElementById('btnQuick70');
+    const breachTableWrapper = document.getElementById('breachTableWrapper');
+    const breachTableBody = document.getElementById('breachTableBody');
+
+    const btnCopyTableHtml = document.getElementById('btnCopyTableHtml');
+    const btnCopyTableImg = document.getElementById('btnCopyTableImg');
+    const btnDownloadTablePng = document.getElementById('btnDownloadTablePng');
+    const btnExportCsv = document.getElementById('btnExportCsv');
+    const toastContainer = document.getElementById('toastContainer');
+
+    // Standalone DIA Peak Receive Summary DOM References
+    const diaPeakRxSection = document.getElementById('diaPeakRxSection');
+    const diaPeakRxCountBadge = document.getElementById('diaPeakRxCountBadge');
+    const diaPeakRxSearch = document.getElementById('diaPeakRxSearch');
+    const diaPeakRxTableBody = document.getElementById('diaPeakRxTableBody');
+    const btnCopyDiaPeakRxHtml = document.getElementById('btnCopyDiaPeakRxHtml');
+    const btnCopyDiaPeakRxImg = document.getElementById('btnCopyDiaPeakRxImg');
+    const btnDownloadDiaPeakRxPng = document.getElementById('btnDownloadDiaPeakRxPng');
+    const btnExportDiaPeakRxCsv = document.getElementById('btnExportDiaPeakRxCsv');
+
+    // =========================================================================
+    // Utility Helpers
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatNumber(val, decimals = 2) {
+      if (typeof val !== 'number' || !Number.isFinite(val)) return '0.00';
+      return val.toLocaleString('en-US', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      });
+    }
+
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function formatFullTimestamp(d) {
+      if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '—';
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    }
+
+    function formatShortTime(d) {
+      if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '—';
+      return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    }
+
+    function formatDateRangeLabel(minDate, maxDate) {
+      if (!(minDate instanceof Date) || !(maxDate instanceof Date)) return '24-Hour Reporting Window';
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const fmt = (d) =>
+        `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      return `${fmt(minDate)} – ${fmt(maxDate)}`;
+    }
+
+    function formatDuration(mins) {
+      const rounded = Math.max(1, Math.round(mins));
+      if (rounded < 60) return `${rounded} min${rounded === 1 ? '' : 's'}`;
+      const hrs = Math.floor(rounded / 60);
+      const rem = rounded % 60;
+      if (rem === 0) return `${hrs} hr${hrs === 1 ? '' : 's'}`;
+      return `${hrs} hr${hrs === 1 ? '' : 's'} ${rem} min${rem === 1 ? '' : 's'}`;
+    }
+
+    function parseBandwidthToMbps(val) {
+      if (val === null || val === undefined || val === '') return NaN;
+      if (typeof val === 'number') return val;
+      const s = String(val).trim();
+      const m = s.match(/^([\d,\.]+)\s*([a-zA-Z]+)?$/);
+      if (!m) return NaN;
+      const num = parseFloat(m[1].replace(/,/g, ''));
+      if (!Number.isFinite(num)) return NaN;
+      const unit = (m[2] || '').toLowerCase();
+      if (unit === 'gbps' || unit === 'g' || unit === 'gb') return num * 1000;
+      if (unit === 'mbps' || unit === 'm' || unit === 'mb' || unit === '') return num;
+      if (unit === 'kbps' || unit === 'k' || unit === 'kb') return num / 1000;
+      if (unit === 'bps' || unit === 'b') return num / 1000000;
+      return num;
+    }
+
+    function parseExcelDate(val) {
+      if (val === null || val === undefined || val === '') return null;
+      if (val instanceof Date && !Number.isNaN(val.getTime())) return val;
+      if (typeof val === 'number' && Number.isFinite(val) && val > 25569 && val < 90000) {
+        const utcMs = Math.round((val - 25569) * 86400 * 1000);
+        const d = new Date(utcMs);
+        return new Date(
+          d.getUTCFullYear(),
+          d.getUTCMonth(),
+          d.getUTCDate(),
+          d.getUTCHours(),
+          d.getUTCMinutes(),
+          d.getUTCSeconds()
+        );
+      }
+      const s = String(val).trim();
+      if (!s || s.toLowerCase() === 'never' || s.toLowerCase() === 'n/a') return null;
+      const isoLike = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      if (isoLike) {
+        return new Date(
+          Number(isoLike[1]),
+          Number(isoLike[2]) - 1,
+          Number(isoLike[3]),
+          Number(isoLike[4]),
+          Number(isoLike[5]),
+          Number(isoLike[6] || 0)
+        );
+      }
+      const parsed = new Date(s);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    function showToast(message, type = 'info') {
+      const colors = {
+        success: 'bg-emerald-700 text-white border-emerald-600',
+        error: 'bg-red-700 text-white border-red-600',
+        info: 'bg-slate-900 dark:bg-slate-800 text-white border-slate-700 dark:border-slate-600',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2 transition-all duration-300 opacity-0 translate-y-2 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      toastContainer.appendChild(el);
+      requestAnimationFrame(() => {
+        el.classList.remove('opacity-0', 'translate-y-2');
+      });
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    }
+
+    function truncateText(ctx, text, maxW) {
+      const s = String(text ?? '');
+      if (ctx.measureText(s).width <= maxW) return s;
+      let lo = 0;
+      let hi = s.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (ctx.measureText(s.slice(0, mid) + '…').width <= maxW) lo = mid;
+        else hi = mid - 1;
+      }
+      return s.slice(0, Math.max(0, lo)) + '…';
+    }
+
+    function getCanvasThemePalette() {
+      if (isDarkThemeActive()) {
+        return {
+          bg: '#0F172A',
+          title: '#F8FAFC',
+          subtitleOk: '#94A3B8',
+          subtitleAlert: '#FCA5A5',
+          legendBg: '#1E293B',
+          legendBorder: '#334155',
+          legendText: '#E2E8F0',
+          gridZero: '#475569',
+          gridLine: '#1E293B',
+          axisTick: '#94A3B8',
+          axisTitle: '#F1F5F9',
+          rowAlt: 'rgba(30, 41, 59, 0.55)',
+          rowBase: '#0F172A',
+          rowDivider: '#1E293B',
+          tableBorder: '#334155',
+          tableHeaderBg: '#1E3A8A',
+          tableHeaderText: '#FFFFFF',
+          textPrimary: '#F8FAFC',
+          textSecondary: '#94A3B8',
+          textAccent: '#93C5FD',
+          barAvg: '#3B82F6',
+          barRx: '#F97316',
+          barTx: '#14B8A6',
+          valNormal: '#E2E8F0',
+          valAlert: '#FCA5A5',
+          alertCellBg: 'rgba(185, 28, 28, 0.28)',
+          healthyBoxBg: 'rgba(6, 78, 59, 0.45)',
+          healthyBoxText: '#6EE7B7',
+          threshLine: '#EF4444',
+          threshText: '#FCA5A5',
+          takeawayBg: '#172554',
+          takeawayBorder: '#1D4ED8',
+          takeawayTitle: '#93C5FD',
+          takeawayText: '#E2E8F0',
+        };
+      }
+      return {
+        bg: '#FFFFFF',
+        title: '#0F172A',
+        subtitleOk: '#475569',
+        subtitleAlert: '#B91C1C',
+        legendBg: '#F8FAFC',
+        legendBorder: '#E2E8F0',
+        legendText: '#1E293B',
+        gridZero: '#CBD5E1',
+        gridLine: '#E2E8F0',
+        axisTick: '#475569',
+        axisTitle: '#0F172A',
+        rowAlt: '#F8FAFC',
+        rowBase: '#FFFFFF',
+        rowDivider: '#E2E8F0',
+        tableBorder: '#CBD5E1',
+        tableHeaderBg: '#1E3A8A',
+        tableHeaderText: '#FFFFFF',
+        textPrimary: '#0F172A',
+        textSecondary: '#64748B',
+        textAccent: '#1E3A8A',
+        barAvg: '#2B458F',
+        barRx: '#D96B16',
+        barTx: '#1E9E89',
+        valNormal: '#1E293B',
+        valAlert: '#B91C1C',
+        alertCellBg: '#FEF2F2',
+        healthyBoxBg: '#ECFDF5',
+        healthyBoxText: '#065F46',
+        threshLine: '#DC2626',
+        threshText: '#B91C1C',
+        takeawayBg: '#F0F7FF',
+        takeawayBorder: '#BFDBFE',
+        takeawayTitle: '#1E3A8A',
+        takeawayText: '#1E293B',
+      };
+    }
+
+    // =========================================================================
+    // Multi-Page Navigation & Combined State Management
+    // =========================================================================
+    function updateSidebarIndicators() {
+      let loadedCount = 0;
+      SOURCE_PAGE_IDS.forEach((id) => {
+        const loaded = pagesState[id].circuits.length > 0;
+        if (loaded) loadedCount += 1;
+        const dot = document.querySelector(`[data-page-dot="${id}"]`);
+        if (dot) {
+          dot.className = loaded
+            ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 mt-0.5 shrink-0'
+            : activePageId === id
+              ? 'w-2.5 h-2.5 rounded-full bg-white/40 mt-0.5 shrink-0'
+              : 'w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 mt-0.5 shrink-0';
+        }
+      });
+
+      const allReady = loadedCount === SOURCE_PAGE_IDS.length;
+      const allDot = document.querySelector('[data-page-dot="ALL"]');
+      if (allDot) {
+        allDot.className = allReady
+          ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 mt-0.5 shrink-0'
+          : activePageId === 'ALL'
+            ? 'w-2.5 h-2.5 rounded-full bg-white/40 mt-0.5 shrink-0'
+            : 'w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 mt-0.5 shrink-0';
+      }
+
+      if (combinedCountBadge) {
+        combinedCountBadge.textContent = `${loadedCount}/${SOURCE_PAGE_IDS.length}`;
+        combinedCountBadge.className = allReady
+          ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/90 text-emerald-800 dark:text-emerald-300 shrink-0'
+          : activePageId === 'ALL'
+            ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white shrink-0'
+            : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 shrink-0';
+      }
+    }
+
+    function rebuildCombinedState() {
+      const allLoaded = SOURCE_PAGE_IDS.every((id) => pagesState[id].rawRows.length > 0);
+      const comb = pagesState.ALL;
+      if (!allLoaded) {
+        comb.fileName = '';
+        comb.rawRows = [];
+        comb.circuits = [];
+        comb.breaches = [];
+        comb.dateRangeText = '';
+        comb.minDate = null;
+        comb.maxDate = null;
+        return;
+      }
+
+      const mergedRows = [];
+      SOURCE_PAGE_IDS.forEach((id) => {
+        pagesState[id].rawRows.forEach((r) => {
+          mergedRows.push({ ...r, sourceTab: id });
+        });
+      });
+
+      processRows(mergedRows, 'ALL', 'Combined (DIA + iMPLS + Metro-E + MPLS)', true);
+    }
+
+    function renderCombinedChecklist() {
+      const allReady = SOURCE_PAGE_IDS.every((id) => pagesState[id].circuits.length > 0);
+      const loadedCount = SOURCE_PAGE_IDS.filter((id) => pagesState[id].circuits.length > 0).length;
+
+      if (allReady) {
+        combinedStatusIcon.className = 'w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0';
+        combinedStatusTitle.textContent = `All 4 Circuit Reports Combined (${pagesState.ALL.circuits.length} Total Circuits)`;
+        combinedStatusSub.textContent = `Consolidated view across DIA, iMPLS, Metro-E, and MPLS • ${pagesState.ALL.dateRangeText}`;
+        combinedFullActions.classList.remove('hidden');
+      } else {
+        combinedStatusIcon.className = 'w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/70 text-navy dark:text-blue-400 flex items-center justify-center shrink-0';
+        combinedStatusTitle.textContent = `Combined Report Waiting for All 4 Circuit Uploads (${loadedCount}/4 Ready)`;
+        combinedStatusSub.textContent = 'Click any pending card below to jump to its tab and upload its SolarWinds file.';
+        combinedFullActions.classList.add('hidden');
+      }
+
+      combinedChecklist.innerHTML = SOURCE_PAGE_IDS.map((id) => {
+        const s = pagesState[id];
+        const loaded = s.circuits.length > 0;
+        return `
+          <button type="button" data-jump-page="${id}" class="text-left p-3.5 rounded-xl border transition cursor-pointer ${
+            loaded
+              ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-navy/50 dark:hover:border-blue-500/60 hover:bg-blue-50/40 dark:hover:bg-slate-800'
+          }">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-slate-900 dark:text-white">${escapeHtml(s.shortName)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                loaded
+                  ? 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300'
+              }">${loaded ? 'Loaded' : 'Pending'}</span>
+            </div>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-1.5 font-medium">${
+              loaded ? escapeHtml(s.fileName) : 'Click to upload file'
+            }</p>
+            <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">${
+              loaded ? `${s.circuits.length} circuits • ${s.rawRows.length.toLocaleString()} rows` : 'Not uploaded yet'
+            }</p>
+          </button>
+        `;
+      }).join('');
+
+      combinedChecklist.querySelectorAll('[data-jump-page]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          switchPage(btn.getAttribute('data-jump-page'));
+        });
+      });
+    }
+
+    function switchPage(pageId) {
+      if (!pagesState[pageId]) return;
+      activePageId = pageId;
+      syncPageView();
+    }
+
+    function syncPageView() {
+      const state = getActiveState();
+      document.title = state.fullTitle;
+      pageTitle.textContent = state.fullTitle;
+      footerTitle.textContent = state.fullTitle;
+
+      // Update sidebar active styles
+      pageTabButtons.forEach((btn) => {
+        const pid = btn.getAttribute('data-page');
+        const isActive = pid === activePageId;
+        btn.className = isActive
+          ? 'page-tab-btn w-full text-left flex items-start justify-between gap-2 px-3.5 py-3 rounded-xl text-xs font-bold transition cursor-pointer bg-navy dark:bg-blue-600 text-white shadow-sm'
+          : 'page-tab-btn w-full text-left flex items-start justify-between gap-2 px-3.5 py-3 rounded-xl text-xs font-semibold transition cursor-pointer bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800';
+      });
+      updateSidebarIndicators();
+
+      // Toggle Dropzone vs Combined Readiness Card
+      if (state.isCombined) {
+        dropZone.classList.add('hidden');
+        btnHeaderUpload.classList.add('hidden');
+        combinedStatusCard.classList.remove('hidden');
+        renderCombinedChecklist();
+      } else {
+        dropZone.classList.remove('hidden');
+        btnHeaderUpload.classList.remove('hidden');
+        combinedStatusCard.classList.add('hidden');
+        dropZoneHint.innerHTML = `Upload or drag &amp; drop a SolarWinds ${escapeHtml(state.shortName)} <code class="font-semibold">.xlsx</code>, <code class="font-semibold">.xls</code>, or <code class="font-semibold">.csv</code> export to generate the executive utilization graph and threshold breach table.`;
+
+        if (state.circuits.length > 0) {
+          fileStatusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
+          loadedFileName.textContent = state.fileName;
+          loadedStatsSep.classList.remove('hidden');
+          loadedFileStats.classList.remove('hidden');
+          loadedFileStats.textContent = `${state.circuits.length} circuits • ${state.rawRows.length.toLocaleString()} intervals`;
+          loadedDateSep.classList.remove('hidden');
+          loadedDateRange.classList.remove('hidden');
+          loadedDateRange.textContent = state.dateRangeText;
+        } else {
+          fileStatusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0';
+          loadedFileName.textContent = 'No file uploaded yet';
+          loadedStatsSep.classList.add('hidden');
+          loadedFileStats.classList.add('hidden');
+          loadedDateSep.classList.add('hidden');
+          loadedDateRange.classList.add('hidden');
+        }
+      }
+
+      // Sync controls to active page state
+      thresholdInput.value = state.threshold;
+      presetButtons.forEach((btn) => {
+        const val = Number(btn.getAttribute('data-threshold'));
+        btn.className = val === state.threshold
+          ? 'preset-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-navy dark:text-white shadow-sm transition cursor-pointer'
+          : 'preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+      });
+      topNSelect.value = state.topN === 'all' ? 'all' : String(state.topN);
+      sortBySelect.value = state.sortBy;
+
+      // Show or hide results container
+      if (state.circuits.length > 0) {
+        resultsContainer.classList.remove('hidden');
+        renderAllVisuals();
+      } else {
+        resultsContainer.classList.add('hidden');
+        diaPeakRxSection.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // File Upload & SolarWinds Excel/CSV Parsing
+    // =========================================================================
+    function parseCsvText(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(field.trim());
+            field = '';
+          } else if (ch === '\r' && next === '\n') {
+            row.push(field.trim());
+            rows.push(row);
+            row = [];
+            field = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(field.trim());
+            rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field.trim());
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      const targetPageId = activePageId;
+      if (pagesState[targetPageId].isCombined) {
+        showToast('Please select an individual circuit tab (DIA, iMPLS, Metro-E, or MPLS) to upload a file.', 'info');
+        return;
+      }
+
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      const reader = new FileReader();
+
+      if (ext === 'csv') {
+        reader.onload = (e) => {
+          try {
+            const matrix = parseCsvText(String(e.target.result || ''));
+            parseWorkbookMatrix(matrix, file.name, targetPageId);
+          } catch (err) {
+            console.error(err);
+            showToast(`Failed to parse CSV: ${err.message}`, 'error');
+          }
+        };
+        reader.readAsText(file);
+      } else {
+        reader.onload = (e) => {
+          try {
+            if (typeof window.XLSX === 'undefined') {
+              showToast('Excel parser library (SheetJS) failed to load. Try exporting as CSV or check your connection.', 'error');
+              return;
+            }
+            const data = new Uint8Array(e.target.result);
+            const workbook = window.XLSX.read(data, { type: 'array', cellDates: true });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const matrix = window.XLSX.utils.sheet_to_json(firstSheet, { header: 1, raw: true, defval: '' });
+            parseWorkbookMatrix(matrix, file.name, targetPageId);
+          } catch (err) {
+            console.error(err);
+            showToast(`Failed to parse Excel file: ${err.message}`, 'error');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      }
+    }
+
+    function parseWorkbookMatrix(matrix, fileName, targetPageId) {
+      if (!Array.isArray(matrix) || matrix.length < 2) {
+        showToast('Uploaded file appears empty or has too few rows.', 'error');
+        return;
+      }
+
+      // Locate header row within first 30 rows
+      let headerIdx = -1;
+      for (let i = 0; i < Math.min(30, matrix.length); i++) {
+        const rowLower = (matrix[i] || []).map((c) => String(c ?? '').trim().toLowerCase());
+        const hasAvail = rowLower.some((c) => c.includes('available bandwidth') || c.includes('subscribed bandwidth'));
+        const hasRx = rowLower.some((c) => c.includes('peak receive') || c.includes('receive bps'));
+        const hasSite = rowLower.some((c) => c.includes('site_code') || c.includes('site code') || c === 'node');
+        if ((hasAvail && hasRx) || (hasSite && hasRx)) {
+          headerIdx = i;
+          break;
+        }
+      }
+
+      if (headerIdx === -1) {
+        showToast('Could not detect SolarWinds utilization columns (Available Bandwidth, Peak Receive bps, Peak Transmit bps).', 'error');
+        return;
+      }
+
+      const headers = matrix[headerIdx].map((h) => String(h ?? '').trim().toLowerCase());
+      const findCol = (preds) => headers.findIndex((h) => preds.some((p) => p(h)));
+
+      const idxSite = findCol([(h) => h === 'site_code' || h === 'site code' || h.includes('site')]);
+      const idxType = findCol([(h) => h.includes('circuittype') || h.includes('circuit type')]);
+      const idxCarrier = findCol([(h) => h.includes('carrier') || h.includes('provider') || h.includes('isp')]);
+      const idxNode = findCol([(h) => h === 'node' || h.includes('node name') || h.includes('router')]);
+      const idxIfaceId = findCol([(h) => h.includes('interface id') || h === 'interfaceid']);
+      const idxAvail = findCol([(h) => h.includes('available bandwidth') || h.includes('subscribed bandwidth') || h.includes('bandwidth')]);
+      const idxAvg = findCol([(h) => h.includes('total average') || h.includes('average bps')]);
+      const idxRx = findCol([(h) => h.includes('peak receive') || h.includes('receive bps') || h.includes('rx bps')]);
+      const idxTx = findCol([(h) => h.includes('peak transmit') || h.includes('transmit bps') || h.includes('tx bps')]);
+
+      if (idxAvail === -1 || idxRx === -1 || idxTx === -1) {
+        showToast('Missing required bandwidth columns (Available Bandwidth, Peak Receive bps, or Peak Transmit bps).', 'error');
+        return;
+      }
+
+      // Handle duplicate Timestamp columns (e.g., Col A = "Never", last col = actual timestamps)
+      const tsCandidates = headers
+        .map((h, i) => ({ h, i }))
+        .filter(({ h }) => h.includes('timestamp') || h.includes('date') || h.includes('time'))
+        .map(({ i }) => i);
+
+      let idxTs = -1;
+      let bestTsValidCount = 0;
+      const sampleEnd = Math.min(matrix.length, headerIdx + 25);
+      for (const colIdx of tsCandidates) {
+        let validCount = 0;
+        for (let r = headerIdx + 1; r < sampleEnd; r++) {
+          if (parseExcelDate(matrix[r]?.[colIdx])) validCount++;
+        }
+        if (validCount >= bestTsValidCount) {
+          bestTsValidCount = validCount;
+          idxTs = colIdx;
+        }
+      }
+
+      const defaultType = pagesState[targetPageId].shortName;
+      const parsedRows = [];
+
+      for (let r = headerIdx + 1; r < matrix.length; r++) {
+        const row = matrix[r];
+        if (!row || row.length === 0) continue;
+
+        const availMbps = parseBandwidthToMbps(row[idxAvail]);
+        const rxMbps = parseBandwidthToMbps(row[idxRx]);
+        const txMbps = parseBandwidthToMbps(row[idxTx]);
+        if (!Number.isFinite(availMbps) || availMbps <= 0 || !Number.isFinite(rxMbps) || !Number.isFinite(txMbps)) {
+          continue;
+        }
+
+        const avgRaw = idxAvg !== -1 ? parseBandwidthToMbps(row[idxAvg]) : NaN;
+        const avgMbps = Number.isFinite(avgRaw) ? avgRaw : (rxMbps + txMbps) / 2;
+
+        const siteCode = idxSite !== -1 ? String(row[idxSite] ?? '').trim() : 'UNKNOWN';
+        const circuitType = idxType !== -1 && String(row[idxType] ?? '').trim()
+          ? String(row[idxType]).trim()
+          : defaultType;
+        const carrierName = idxCarrier !== -1 && String(row[idxCarrier] ?? '').trim()
+          ? String(row[idxCarrier]).trim()
+          : 'Unknown Carrier';
+        const node = idxNode !== -1 ? String(row[idxNode] ?? '').trim() : '';
+        const interfaceId = idxIfaceId !== -1 ? String(row[idxIfaceId] ?? '').trim() : '';
+        const timestamp = idxTs !== -1 ? parseExcelDate(row[idxTs]) : null;
+
+        parsedRows.push({
+          siteCode,
+          circuitType,
+          carrierName,
+          node,
+          interfaceId,
+          availMbps,
+          avgMbps,
+          rxMbps,
+          txMbps,
+          avgPct: (avgMbps / availMbps) * 100,
+          rxPct: (rxMbps / availMbps) * 100,
+          txPct: (txMbps / availMbps) * 100,
+          timestamp,
+          sourceTab: targetPageId,
+        });
+      }
+
+      if (parsedRows.length === 0) {
+        showToast('No valid bandwidth rows were found in the uploaded file.', 'error');
+        return;
+      }
+
+      processRows(parsedRows, targetPageId, fileName, false);
+      showToast(`Loaded ${fileName} (${pagesState[targetPageId].circuits.length} circuits)`, 'success');
+    }
+
+    // =========================================================================
+    // Circuit Aggregation & Continuous Breach Detection
+    // =========================================================================
+    function processRows(rows, targetPageId, fileName, isCombined = false) {
+      const state = pagesState[targetPageId];
+      state.fileName = fileName;
+      state.rawRows = rows;
+
+      const byCircuit = new Map();
+      let minTs = null;
+      let maxTs = null;
+
+      for (const r of rows) {
+        if (r.timestamp) {
+          if (!minTs || r.timestamp < minTs) minTs = r.timestamp;
+          if (!maxTs || r.timestamp > maxTs) maxTs = r.timestamp;
+        }
+
+        const key = `${r.sourceTab}|${r.siteCode}|${r.carrierName}|${r.node}|${r.interfaceId}`;
+        if (!byCircuit.has(key)) {
+          byCircuit.set(key, {
+            key,
+            sourceTab: r.sourceTab,
+            siteCode: r.siteCode,
+            circuitType: r.circuitType,
+            carrierName: r.carrierName,
+            node: r.node,
+            interfaceId: r.interfaceId,
+            availMbps: r.availMbps,
+            maxAvgPct: 0,
+            maxRxPct: 0,
+            maxTxPct: 0,
+            maxRxMbps: 0,
+            maxTxMbps: 0,
+            maxRxTimestamp: null,
+            samples: [],
+          });
+        }
+        const c = byCircuit.get(key);
+        if (r.avgPct > c.maxAvgPct) c.maxAvgPct = r.avgPct;
+        if (r.rxPct > c.maxRxPct) c.maxRxPct = r.rxPct;
+        if (r.txPct > c.maxTxPct) c.maxTxPct = r.txPct;
+        if (r.rxMbps > c.maxRxMbps || (r.rxMbps === c.maxRxMbps && !c.maxRxTimestamp)) {
+          c.maxRxMbps = r.rxMbps;
+          c.maxRxTimestamp = r.timestamp;
+        }
+        if (r.txMbps > c.maxTxMbps) c.maxTxMbps = r.txMbps;
+        c.samples.push(r);
+      }
+
+      const circuits = Array.from(byCircuit.values());
+
+      // Disambiguate duplicate Site + Carrier labels using node suffix
+      const labelCounts = new Map();
+      circuits.forEach((c) => {
+        const base = isCombined
+          ? `[${c.sourceTab}] ${c.siteCode} - ${c.carrierName}`
+          : `${c.siteCode} - ${c.carrierName}`;
+        labelCounts.set(base, (labelCounts.get(base) || 0) + 1);
+      });
+
+      circuits.forEach((c) => {
+        const base = isCombined
+          ? `[${c.sourceTab}] ${c.siteCode} - ${c.carrierName}`
+          : `${c.siteCode} - ${c.carrierName}`;
+        if ((labelCounts.get(base) || 0) > 1 && c.node) {
+          const suffix = c.node.split('-').pop();
+          c.displayLabel = `${base} (${suffix})`;
+        } else {
+          c.displayLabel = base;
+        }
+      });
+
+      state.circuits = circuits;
+      state.minDate = minTs;
+      state.maxDate = maxTs;
+      state.dateRangeText = formatDateRangeLabel(minTs, maxTs);
+
+      computeBreaches(state);
+
+      if (!isCombined) {
+        rebuildCombinedState();
+      }
+
+      if (activePageId === targetPageId || (activePageId === 'ALL' && !isCombined)) {
+        syncPageView();
+      } else {
+        updateSidebarIndicators();
+      }
+    }
+
+    function computeBreaches(state) {
+      const thresh = state.threshold;
+      const breaches = [];
+
+      for (const c of state.circuits) {
+        const sorted = [...c.samples].sort((a, b) => {
+          const ta = a.timestamp ? a.timestamp.getTime() : 0;
+          const tb = b.timestamp ? b.timestamp.getTime() : 0;
+          return ta - tb;
+        });
+
+        // Estimate polling interval in minutes (default 10 mins)
+        const deltas = [];
+        for (let i = 1; i < sorted.length; i++) {
+          if (sorted[i].timestamp && sorted[i - 1].timestamp) {
+            const diffMin = (sorted[i].timestamp.getTime() - sorted[i - 1].timestamp.getTime()) / 60000;
+            if (diffMin > 0 && diffMin <= 120) deltas.push(diffMin);
+          }
+        }
+        deltas.sort((a, b) => a - b);
+        const pollMins = deltas.length > 0 ? deltas[Math.floor(deltas.length / 2)] : 10;
+        const maxGapMs = pollMins * 1.5 * 60000;
+
+        let currentWin = null;
+        for (let i = 0; i < sorted.length; i++) {
+          const s = sorted[i];
+          const isBreach = s.rxPct >= thresh || s.txPct >= thresh;
+          if (!isBreach) {
+            if (currentWin) {
+              breaches.push(finalizeBreachWindow(currentWin, c, pollMins));
+              currentWin = null;
+            }
+            continue;
+          }
+
+          const prevTs = i > 0 ? sorted[i - 1].timestamp : null;
+          if (
+            currentWin &&
+            s.timestamp &&
+            currentWin.lastTs &&
+            s.timestamp.getTime() - currentWin.lastTs.getTime() <= maxGapMs
+          ) {
+            currentWin.lastTs = s.timestamp;
+            currentWin.count += 1;
+            if (s.rxPct > currentWin.peakRxPct) {
+              currentWin.peakRxPct = s.rxPct;
+              currentWin.peakRxMbps = s.rxMbps;
+            }
+            if (s.txPct > currentWin.peakTxPct) {
+              currentWin.peakTxPct = s.txPct;
+              currentWin.peakTxMbps = s.txMbps;
+            }
+          } else {
+            if (currentWin) {
+              breaches.push(finalizeBreachWindow(currentWin, c, pollMins));
+            }
+            const inferredStart = prevTs
+              ? prevTs
+              : s.timestamp
+                ? new Date(s.timestamp.getTime() - pollMins * 60000)
+                : null;
+            currentWin = {
+              startTs: inferredStart,
+              lastTs: s.timestamp,
+              count: 1,
+              peakRxPct: s.rxPct,
+              peakRxMbps: s.rxMbps,
+              peakTxPct: s.txPct,
+              peakTxMbps: s.txMbps,
+            };
+          }
+        }
+        if (currentWin) {
+          breaches.push(finalizeBreachWindow(currentWin, c, pollMins));
+        }
+      }
+
+      breaches.sort((a, b) => Math.max(b.peakRxPct, b.peakTxPct) - Math.max(a.peakRxPct, a.peakTxPct));
+      state.breaches = breaches;
+    }
+
+    function finalizeBreachWindow(win, circuit, pollMins) {
+      let durationMins = win.count * pollMins;
+      let durationLabel = formatDuration(durationMins);
+      if (win.startTs && win.lastTs) {
+        const exactMins = Math.max(pollMins, Math.round((win.lastTs.getTime() - win.startTs.getTime()) / 60000));
+        durationMins = exactMins;
+        const sameDay =
+          win.startTs.getFullYear() === win.lastTs.getFullYear() &&
+          win.startTs.getMonth() === win.lastTs.getMonth() &&
+          win.startTs.getDate() === win.lastTs.getDate();
+        const endStr = sameDay ? formatShortTime(win.lastTs) : formatFullTimestamp(win.lastTs);
+        durationLabel = `${formatFullTimestamp(win.startTs)} – ${endStr} (${formatDuration(durationMins)})`;
+      }
+
+      return {
+        siteCode: circuit.siteCode,
+        circuitType: circuit.circuitType,
+        carrierName: circuit.carrierName,
+        siteCarrier: circuit.displayLabel,
+        availMbps: circuit.availMbps,
+        peakRxMbps: win.peakRxMbps,
+        peakRxPct: win.peakRxPct,
+        peakTxMbps: win.peakTxMbps,
+        peakTxPct: win.peakTxPct,
+        durationMins,
+        durationLabel,
+      };
+    }
+
+    // =========================================================================
+    // Sorting & Visual Renderers
+    // =========================================================================
+    function getSortedCircuits(state) {
+      const arr = [...state.circuits];
+      switch (state.sortBy) {
+        case 'rx':
+          arr.sort((a, b) => b.maxRxPct - a.maxRxPct || b.maxAvgPct - a.maxAvgPct);
+          break;
+        case 'tx':
+          arr.sort((a, b) => b.maxTxPct - a.maxTxPct || b.maxAvgPct - a.maxAvgPct);
+          break;
+        case 'maxDir':
+          arr.sort((a, b) => Math.max(b.maxRxPct, b.maxTxPct) - Math.max(a.maxRxPct, a.maxTxPct));
+          break;
+        case 'capacity':
+          arr.sort((a, b) => b.availMbps - a.availMbps || b.maxAvgPct - a.maxAvgPct);
+          break;
+        case 'name':
+          arr.sort((a, b) => a.displayLabel.localeCompare(b.displayLabel));
+          break;
+        case 'avg':
+        default:
+          arr.sort((a, b) => b.maxAvgPct - a.maxAvgPct || b.maxRxPct - a.maxRxPct);
+          break;
+      }
+      return arr;
+    }
+
+    function renderAllVisuals() {
+      renderKPIs();
+      renderExecutiveChart();
+      renderBreachTable();
+      renderDiaPeakRxSection();
+    }
+
+    function getFilteredDiaPeakRxCircuits() {
+      const state = pagesState.DIA;
+      const query = (diaPeakRxSearch.value || '').trim().toLowerCase();
+      return [...state.circuits]
+        .filter((c) => {
+          if (!query) return true;
+          return (
+            (c.siteCode || '').toLowerCase().includes(query) ||
+            (c.carrierName || '').toLowerCase().includes(query) ||
+            (c.node || '').toLowerCase().includes(query) ||
+            (c.displayLabel || '').toLowerCase().includes(query)
+          );
+        })
+        .sort((a, b) => b.maxRxMbps - a.maxRxMbps || b.maxRxPct - a.maxRxPct);
+    }
+
+    function renderDiaPeakRxSection() {
+      if (activePageId !== 'DIA' || pagesState.DIA.circuits.length === 0) {
+        diaPeakRxSection.classList.add('hidden');
+        return;
+      }
+
+      diaPeakRxSection.classList.remove('hidden');
+      const state = pagesState.DIA;
+      const rows = getFilteredDiaPeakRxCircuits();
+      diaPeakRxCountBadge.textContent = `${rows.length} of ${state.circuits.length} Circuit${state.circuits.length === 1 ? '' : 's'}`;
+
+      if (rows.length === 0) {
+        diaPeakRxTableBody.innerHTML = `
+          <tr>
+            <td colspan="8" class="px-4 py-6 text-center text-slate-400 dark:text-slate-500 font-medium">
+              No DIA circuits match your search filter.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      diaPeakRxTableBody.innerHTML = rows.map((c, idx) => {
+        const isHigh = c.maxRxPct >= state.threshold;
+        const tsText = c.maxRxTimestamp ? formatFullTimestamp(c.maxRxTimestamp) : '—';
+        return `
+          <tr class="${idx % 2 === 1 ? 'bg-slate-50/70 dark:bg-slate-800/40' : 'bg-white dark:bg-slate-900'} hover:bg-blue-50/40 dark:hover:bg-slate-800/80 transition">
+            <td class="px-4 py-2.5 text-center font-semibold text-slate-400 dark:text-slate-500 whitespace-nowrap">${idx + 1}</td>
+            <td class="px-4 py-2.5 font-bold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(c.siteCode)}</td>
+            <td class="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">${escapeHtml(c.carrierName)}</td>
+            <td class="px-4 py-2.5 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(c.node || '—')}</td>
+            <td class="px-4 py-2.5 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">${formatNumber(c.availMbps, 2)}</td>
+            <td class="px-4 py-2.5 text-right font-mono font-bold whitespace-nowrap ${isHigh ? 'text-red-700 dark:text-red-300 bg-red-50/70 dark:bg-red-950/50' : 'text-navy dark:text-blue-400'}">
+              ${formatNumber(c.maxRxMbps, 2)} Mbps
+            </td>
+            <td class="px-4 py-2.5 text-right font-mono whitespace-nowrap ${isHigh ? 'font-bold text-red-700 dark:text-red-300 bg-red-50/70 dark:bg-red-950/50' : 'text-slate-700 dark:text-slate-300'}">
+              ${c.maxRxPct.toFixed(2)}%
+            </td>
+            <td class="px-4 py-2.5 font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(tsText)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderKPIs() {
+      const state = getActiveState();
+      const uniqueSites = new Set(state.circuits.map((c) => c.siteCode)).size;
+      const totalCapMbps = state.circuits.reduce((sum, c) => sum + c.availMbps, 0);
+
+      let fleetPeakVal = 0;
+      let fleetPeakDir = 'Rx';
+      let fleetPeakLabel = '—';
+      state.circuits.forEach((c) => {
+        if (c.maxRxPct >= fleetPeakVal) {
+          fleetPeakVal = c.maxRxPct;
+          fleetPeakDir = 'Rx';
+          fleetPeakLabel = c.displayLabel;
+        }
+        if (c.maxTxPct > fleetPeakVal) {
+          fleetPeakVal = c.maxTxPct;
+          fleetPeakDir = 'Tx';
+          fleetPeakLabel = c.displayLabel;
+        }
+      });
+
+      const breachEvents = state.breaches.length;
+      const breachingCircuits = new Set(state.breaches.map((b) => b.siteCarrier)).size;
+
+      kpiCircuitsLabel.textContent = `Total ${state.shortName} Circuits`;
+      kpiCircuitsSites.textContent = String(state.circuits.length);
+      kpiSitesSub.textContent = `Across ${uniqueSites} unique site${uniqueSites === 1 ? '' : 's'}`;
+
+      kpiBreachLabel.textContent = `Threshold Breaches (≥ ${state.threshold}%)`;
+      kpiBreachCount.textContent = String(breachEvents);
+      if (breachEvents === 0) {
+        kpiBreachCount.className = 'text-2xl font-extrabold text-emerald-600 dark:text-emerald-400';
+        kpiBreachPill.textContent = 'Healthy';
+        kpiBreachPill.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300';
+        kpiBreachSub.textContent = '0 continuous event windows';
+      } else {
+        kpiBreachCount.className = 'text-2xl font-extrabold text-red-600 dark:text-red-400';
+        kpiBreachPill.textContent = 'Alert';
+        kpiBreachPill.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300';
+        kpiBreachSub.textContent = `${breachingCircuits} circuit${breachingCircuits === 1 ? '' : 's'} impacted`;
+      }
+
+      kpiFleetPeak.textContent = `${fleetPeakVal.toFixed(1)}%`;
+      kpiFleetPeakSub.textContent = `Peak ${fleetPeakDir} on ${fleetPeakLabel}`;
+      kpiTotalCapacity.textContent = totalCapMbps >= 1000
+        ? `${(totalCapMbps / 1000).toFixed(1)} Gbps`
+        : `${formatNumber(totalCapMbps, 0)} Mbps`;
+    }
+
+    function renderExecutiveChart() {
+      const state = getActiveState();
+      if (state.circuits.length === 0) return;
+
+      const pal = getCanvasThemePalette();
+      const sorted = getSortedCircuits(state);
+      const displayList = state.topN === 'all' ? sorted : sorted.slice(0, Number(state.topN) || 10);
+
+      // Compute true fleet stats for Executive Key Takeaways
+      const byPeak = [...state.circuits].sort(
+        (a, b) => Math.max(b.maxRxPct, b.maxTxPct) - Math.max(a.maxRxPct, a.maxTxPct)
+      );
+      const byAvg = [...state.circuits].sort((a, b) => b.maxAvgPct - a.maxAvgPct);
+      const topPeakCircuit = byPeak[0];
+      const topPeakVal = Math.max(topPeakCircuit.maxRxPct, topPeakCircuit.maxTxPct);
+      const topPeakDir = topPeakCircuit.maxRxPct >= topPeakCircuit.maxTxPct ? 'Rx' : 'Tx';
+      const under50Count = state.circuits.filter((c) => Math.max(c.maxRxPct, c.maxTxPct) < 50).length;
+
+      const dpr = Math.max(2, window.devicePixelRatio || 2);
+      const containerW = canvas.parentElement ? canvas.parentElement.clientWidth - 48 : 1120;
+      const cssW = Math.max(960, Math.min(1380, containerW));
+
+      const leftPad = state.isCombined ? 275 : 230;
+      const rightPad = 76;
+      const topHeaderH = 128;
+      const rowH = 58;
+      const chartH = displayList.length * rowH;
+      const bottomAxisH = 52;
+      const takeawayH = 98;
+      const cssH = topHeaderH + chartH + bottomAxisH + takeawayH + 20;
+
+      canvas.width = cssW * dpr;
+      canvas.height = cssH * dpr;
+      canvas.style.width = `${cssW}px`;
+      canvas.style.height = `${cssH}px`;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      // Background
+      ctx.fillStyle = pal.bg;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      // Title with exact file time range (auto-scaled to prevent clipping)
+      const fullTitleText = `Top ${state.shortName} with Highest Bandwidth Utilization - Daily Report (${state.dateRangeText})`;
+      let titleFontSize = 20;
+      const maxTitleW = cssW - 56;
+      ctx.font = `800 ${titleFontSize}px Inter, system-ui, sans-serif`;
+      while (ctx.measureText(fullTitleText).width > maxTitleW && titleFontSize > 12) {
+        titleFontSize -= 0.5;
+        ctx.font = `800 ${titleFontSize}px Inter, system-ui, sans-serif`;
+      }
+      ctx.fillStyle = pal.title;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(fullTitleText, 28, 20);
+
+      // Subtitle
+      const statusText = state.breaches.length === 0
+        ? `All ${state.circuits.length} Circuits Operating Safely Below the ${state.threshold}% Capacity Threshold`
+        : `${state.breaches.length} Breach Event${state.breaches.length === 1 ? '' : 's'} Detected At or Above the ${state.threshold}% Threshold`;
+      ctx.font = '500 12.5px Inter, system-ui, sans-serif';
+      ctx.fillStyle = state.breaches.length === 0 ? pal.subtitleOk : pal.subtitleAlert;
+      ctx.fillText(`24-Hour Network Utilization Analysis • ${statusText}`, 28, 48);
+
+      // Horizontal Legend directly below title
+      const legendItems = [
+        { label: 'Total Average bps / Available Bandwidth (%)', color: pal.barAvg },
+        { label: 'Peak Receive bps / Available Bandwidth (%)', color: pal.barRx },
+        { label: 'Peak Transmit bps / Available Bandwidth (%)', color: pal.barTx },
+      ];
+      ctx.font = '600 11.5px Inter, system-ui, sans-serif';
+      let lx = 28;
+      const ly = 82;
+      const totalLegendW = legendItems.reduce((sum, item) => sum + 18 + ctx.measureText(item.label).width + 22, 0);
+      roundRect(ctx, 20, ly - 10, Math.min(cssW - 40, totalLegendW + 16), 30, 8);
+      ctx.fillStyle = pal.legendBg;
+      ctx.fill();
+      ctx.strokeStyle = pal.legendBorder;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      legendItems.forEach((item) => {
+        ctx.fillStyle = item.color;
+        roundRect(ctx, lx, ly - 1, 14, 10, 2);
+        ctx.fill();
+        ctx.fillStyle = pal.legendText;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(item.label, lx + 20, ly + 4);
+        lx += 20 + ctx.measureText(item.label).width + 22;
+      });
+
+      // Plot area dimensions
+      const plotX = leftPad;
+      const plotY = topHeaderH;
+      const plotW = cssW - leftPad - rightPad;
+      const maxVal = Math.max(100, state.threshold + 10, ...displayList.map((c) => Math.max(c.maxAvgPct, c.maxRxPct, c.maxTxPct)));
+      const xMax = Math.ceil(maxVal / 10) * 10;
+      const toX = (pct) => plotX + (Math.min(pct, xMax) / xMax) * plotW;
+
+      // Vertical gridlines & X-axis labels
+      ctx.font = '500 11px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let tick = 0; tick <= xMax; tick += 10) {
+        const gx = toX(tick);
+        ctx.beginPath();
+        ctx.moveTo(gx, plotY);
+        ctx.lineTo(gx, plotY + chartH);
+        ctx.strokeStyle = tick === 0 ? pal.gridZero : pal.gridLine;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = pal.axisTick;
+        ctx.fillText(`${tick}%`, gx, plotY + chartH + 8);
+      }
+
+      // X-axis title
+      ctx.font = '700 12px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.axisTitle;
+      ctx.textAlign = 'center';
+      ctx.fillText('Utilization Percentage (%) — Divided by Available Bandwidth', plotX + plotW / 2, plotY + chartH + 28);
+
+      // Y-axis rotated title
+      ctx.save();
+      ctx.translate(18, plotY + chartH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.font = '700 12px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.axisTitle;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${state.shortName} Circuit (Site Code - Carrier & Capacity)`, 0, 0);
+      ctx.restore();
+
+      // Bars for each circuit
+      const barH = 12;
+      const barGap = 2.5;
+      const groupH = barH * 3 + barGap * 2;
+
+      displayList.forEach((c, idx) => {
+        const rowTop = plotY + idx * rowH;
+        const centerY = rowTop + rowH / 2;
+
+        // Alternating subtle row band
+        if (idx % 2 === 1) {
+          ctx.fillStyle = pal.rowAlt;
+          ctx.fillRect(plotX, rowTop, plotW, rowH);
+        }
+
+        // Y-axis 2-line label
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 11.5px Inter, system-ui, sans-serif';
+        ctx.fillStyle = pal.textPrimary;
+        ctx.fillText(truncateText(ctx, c.displayLabel, leftPad - 42), plotX - 12, centerY - 8);
+
+        ctx.font = '500 10.5px Inter, system-ui, sans-serif';
+        ctx.fillStyle = pal.textSecondary;
+        ctx.fillText(`Subscribed: ${formatNumber(c.availMbps, 0)} Mbps`, plotX - 12, centerY + 8);
+
+        const groupTop = centerY - groupH / 2;
+        const bars = [
+          { val: c.maxAvgPct, color: pal.barAvg },
+          { val: c.maxRxPct, color: pal.barRx },
+          { val: c.maxTxPct, color: pal.barTx },
+        ];
+
+        bars.forEach((b, bIdx) => {
+          const by = groupTop + bIdx * (barH + barGap);
+          const bw = Math.max(1.5, toX(b.val) - plotX);
+          ctx.fillStyle = b.color;
+          roundRect(ctx, plotX, by, bw, barH, 2.5);
+          ctx.fill();
+
+          ctx.font = '600 10.5px Inter, system-ui, sans-serif';
+          ctx.fillStyle = b.val >= state.threshold ? pal.valAlert : pal.valNormal;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${b.val.toFixed(1)}%`, plotX + bw + 6, by + barH / 2 + 0.5);
+        });
+      });
+
+      // Bottom border line
+      ctx.beginPath();
+      ctx.moveTo(plotX, plotY + chartH);
+      ctx.lineTo(plotX + plotW, plotY + chartH);
+      ctx.strokeStyle = pal.gridZero;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Vertical Red Dashed Threshold Line
+      const tx = toX(state.threshold);
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([6, 5]);
+      ctx.moveTo(tx, plotY - 4);
+      ctx.lineTo(tx, plotY + chartH);
+      ctx.strokeStyle = pal.threshLine;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      // Threshold Label
+      ctx.font = '700 11px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.threshText;
+      const threshText = `${state.threshold}% Critical Capacity Threshold`;
+      const threshW = ctx.measureText(threshText).width;
+      if (tx + 8 + threshW <= cssW - 12) {
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(threshText, tx + 6, plotY - 6);
+      } else {
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(threshText, tx - 6, plotY - 6);
+      }
+
+      // Executive Key Takeaways Panel (Placed cleanly below X-axis so it never overlaps bars)
+      const boxX = 28;
+      const boxY = plotY + chartH + bottomAxisH + 6;
+      const boxW = cssW - 56;
+      const boxH = takeawayH - 12;
+
+      roundRect(ctx, boxX, boxY, boxW, boxH, 10);
+      ctx.fillStyle = pal.takeawayBg;
+      ctx.fill();
+      ctx.strokeStyle = pal.takeawayBorder;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.font = '800 11px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.takeawayTitle;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('EXECUTIVE KEY TAKEAWAYS', boxX + 16, boxY + 12);
+
+      const top2AvgText = byAvg.slice(0, 2)
+        .map((c) => `${c.displayLabel} (${c.maxAvgPct.toFixed(1)}%)`)
+        .join(', ');
+
+      const bullets = [
+        state.breaches.length === 0
+          ? `Zero Breaches: All ${state.circuits.length} ${state.shortName} circuits stayed below the ${state.threshold}% critical threshold.`
+          : `Breaches Detected: ${state.breaches.length} event window(s) reached ≥ ${state.threshold}% across ${new Set(state.breaches.map((b) => b.siteCarrier)).size} circuit(s).`,
+        `Fleet Maximum: ${topPeakVal.toFixed(1)}% Peak ${topPeakDir} at ${topPeakCircuit.displayLabel} (${formatNumber(topPeakCircuit.availMbps, 0)} Mbps circuit).`,
+        `Highest Daily Average Load: ${top2AvgText}.`,
+        `Capacity Headroom: ${under50Count} of ${state.circuits.length} circuits peaked below 50% capacity.`,
+      ];
+
+      ctx.font = '500 11.5px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.takeawayText;
+      const colW = (boxW - 44) / 2;
+      bullets.forEach((b, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const bx = boxX + 16 + col * (colW + 16);
+        const by = boxY + 33 + row * 22;
+        ctx.fillText(truncateText(ctx, `• ${b}`, colW), bx, by);
+      });
+    }
+
+    function renderBreachTable() {
+      const state = getActiveState();
+      const breaches = state.breaches;
+
+      breachTableTitle.textContent = `Circuits Exceeding ≥ ${state.threshold}% Peak Receive or Transmit Utilization`;
+      breachCountBadge.textContent = `${breaches.length} Breach${breaches.length === 1 ? '' : 'es'}`;
+
+      if (breaches.length === 0) {
+        breachCountBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300';
+        breachEmptyState.classList.remove('hidden');
+        breachTableWrapper.classList.add('hidden');
+
+        emptyStateHeadline.textContent = `All ${state.shortName} circuits operated safely below the ${state.threshold}% threshold — 0 breach events detected.`;
+        const maxRx = Math.max(...state.circuits.map((c) => c.maxRxPct), 0);
+        const maxTx = Math.max(...state.circuits.map((c) => c.maxTxPct), 0);
+        emptyStatePeaks.textContent = `Highest recorded utilization: ${maxRx.toFixed(2)}% Peak Receive | ${maxTx.toFixed(2)}% Peak Transmit.`;
+        btnQuick70.classList.toggle('hidden', state.threshold <= 70);
+        return;
+      }
+
+      breachCountBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300';
+      breachEmptyState.classList.add('hidden');
+      breachTableWrapper.classList.remove('hidden');
+
+      breachTableBody.innerHTML = breaches.map((b, idx) => {
+        const rxAlert = b.peakRxPct >= state.threshold;
+        const txAlert = b.peakTxPct >= state.threshold;
+        return `
+          <tr class="${idx % 2 === 1 ? 'bg-slate-50/70 dark:bg-slate-800/40' : 'bg-white dark:bg-slate-900'} hover:bg-blue-50/40 dark:hover:bg-slate-800/80 transition">
+            <td class="px-4 py-2.5 font-bold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(b.siteCode)}</td>
+            <td class="px-4 py-2.5 font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(b.circuitType)}</td>
+            <td class="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">${escapeHtml(b.carrierName)}</td>
+            <td class="px-4 py-2.5 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">${escapeHtml(b.siteCarrier)}</td>
+            <td class="px-4 py-2.5 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">${formatNumber(b.availMbps, 2)}</td>
+            <td class="px-4 py-2.5 text-right font-mono whitespace-nowrap ${rxAlert ? 'font-bold text-red-700 dark:text-red-300 bg-red-50/70 dark:bg-red-950/50' : 'text-slate-700 dark:text-slate-300'}">
+              ${formatNumber(b.peakRxMbps, 2)} Mbps (${b.peakRxPct.toFixed(2)}%)
+            </td>
+            <td class="px-4 py-2.5 text-right font-mono whitespace-nowrap ${txAlert ? 'font-bold text-red-700 dark:text-red-300 bg-red-50/70 dark:bg-red-950/50' : 'text-slate-700 dark:text-slate-300'}">
+              ${formatNumber(b.peakTxMbps, 2)} Mbps (${b.peakTxPct.toFixed(2)}%)
+            </td>
+            <td class="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">${escapeHtml(b.durationLabel)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // Clipboard & Export Helpers (Chart, Breach Table, Combined Full Report)
+    // =========================================================================
+    function downloadCanvasPng(sourceCanvas, filename) {
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = sourceCanvas.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      showToast(`Downloaded ${filename}`, 'success');
+    }
+
+    function copyCanvasToClipboard(sourceCanvas, fallbackFilename, label) {
+      if (!navigator.clipboard || !window.ClipboardItem) {
+        downloadCanvasPng(sourceCanvas, fallbackFilename);
+        showToast(`Clipboard image API unavailable; downloaded ${fallbackFilename} instead.`, 'info');
+        return;
+      }
+      sourceCanvas.toBlob(async (blob) => {
+        if (!blob) {
+          showToast(`Failed to generate ${label}.`, 'error');
+          return;
+        }
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          showToast(`${label} copied to clipboard!`, 'success');
+        } catch (err) {
+          console.warn('Clipboard image write blocked, falling back to PNG download:', err);
+          downloadCanvasPng(sourceCanvas, fallbackFilename);
+          showToast(`Clipboard permission blocked; downloaded ${fallbackFilename} instead.`, 'info');
+        }
+      }, 'image/png');
+    }
+
+    async function copyBreachTableAsHtml() {
+      const state = getActiveState();
+      const headers = [
+        'Site Code',
+        'Circuit Type',
+        'Carrier Name',
+        'Site Code w/ Carrier name',
+        'Subscribed Bandwidth (Mbps)',
+        'Peak Receive (bps)',
+        'Peak Transmit (bps)',
+        'Peak Duration',
+      ];
+
+      const thStyle = 'background:#1E3A8A;color:#FFFFFF;font-weight:700;padding:8px 12px;border:1px solid #CBD5E1;text-align:left;white-space:nowrap;';
+      let rowsHtml = '';
+      let plainRows = [];
+
+      if (state.breaches.length === 0) {
+        rowsHtml = `<tr><td colspan="8" style="padding:12px;border:1px solid #CBD5E1;background:#ECFDF5;color:#065F46;font-weight:600;text-align:center;">All ${escapeHtml(state.shortName)} circuits operated safely below the ${state.threshold}% threshold — 0 breach events detected.</td></tr>`;
+        plainRows = [`All ${state.shortName} circuits operated safely below the ${state.threshold}% threshold — 0 breach events detected.`];
+      } else {
+        rowsHtml = state.breaches.map((b, idx) => {
+          const bg = idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
+          const tdBase = `padding:7px 12px;border:1px solid #CBD5E1;background:${bg};color:#0F172A;white-space:nowrap;`;
+          const rxStyle = b.peakRxPct >= state.threshold
+            ? `${tdBase}color:#B91C1C;font-weight:700;background:#FEF2F2;text-align:right;`
+            : `${tdBase}text-align:right;`;
+          const txStyle = b.peakTxPct >= state.threshold
+            ? `${tdBase}color:#B91C1C;font-weight:700;background:#FEF2F2;text-align:right;`
+            : `${tdBase}text-align:right;`;
+          return `<tr>
+            <td style="${tdBase}font-weight:700;">${escapeHtml(b.siteCode)}</td>
+            <td style="${tdBase}">${escapeHtml(b.circuitType)}</td>
+            <td style="${tdBase}">${escapeHtml(b.carrierName)}</td>
+            <td style="${tdBase}font-weight:600;">${escapeHtml(b.siteCarrier)}</td>
+            <td style="${tdBase}text-align:right;">${formatNumber(b.availMbps, 2)}</td>
+            <td style="${rxStyle}">${formatNumber(b.peakRxMbps, 2)} Mbps (${b.peakRxPct.toFixed(2)}%)</td>
+            <td style="${txStyle}">${formatNumber(b.peakTxMbps, 2)} Mbps (${b.peakTxPct.toFixed(2)}%)</td>
+            <td style="${tdBase}">${escapeHtml(b.durationLabel)}</td>
+          </tr>`;
+        }).join('');
+
+        plainRows = state.breaches.map((b) => [
+          b.siteCode,
+          b.circuitType,
+          b.carrierName,
+          b.siteCarrier,
+          formatNumber(b.availMbps, 2),
+          `${formatNumber(b.peakRxMbps, 2)} Mbps (${b.peakRxPct.toFixed(2)}%)`,
+          `${formatNumber(b.peakTxMbps, 2)} Mbps (${b.peakTxPct.toFixed(2)}%)`,
+          b.durationLabel,
+        ].join('\t'));
+      }
+
+      const htmlTable = `<table style="border-collapse:collapse;font-family:Inter,Arial,sans-serif;font-size:12px;">
+        <thead><tr>${headers.map((h) => `<th style="${thStyle}">${escapeHtml(h)}</th>`).join('')}</tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+
+      const plainText = [headers.join('\t'), ...plainRows].join('\n');
+
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              'text/html': new Blob([htmlTable], { type: 'text/html' }),
+              'text/plain': new Blob([plainText], { type: 'text/plain' }),
+            }),
+          ]);
+          showToast('Breach table copied! Paste directly into Outlook, Teams, Word, or Excel.', 'success');
+          return;
+        } catch (err) {
+          console.warn('ClipboardItem HTML copy failed, using execCommand fallback:', err);
+        }
+      }
+
+      const temp = document.createElement('div');
+      temp.contentEditable = 'true';
+      temp.style.position = 'fixed';
+      temp.style.left = '-9999px';
+      temp.innerHTML = htmlTable;
+      document.body.appendChild(temp);
+      const range = document.createRange();
+      range.selectNodeContents(temp);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      try {
+        document.execCommand('copy');
+        showToast('Breach table copied to clipboard!', 'success');
+      } catch (err) {
+        showToast('Could not copy table automatically. Try Export CSV instead.', 'error');
+      } finally {
+        sel.removeAllRanges();
+        temp.remove();
+      }
+    }
+
+    function renderBreachTableToCanvas() {
+      const state = getActiveState();
+      const pal = getCanvasThemePalette();
+      const breaches = state.breaches;
+      const dpr = 2;
+      const pad = 28;
+      const headerBlockH = 74;
+
+      const cols = [
+        { title: 'Site Code', w: 86, align: 'left' },
+        { title: 'Circuit Type', w: 94, align: 'left' },
+        { title: 'Carrier Name', w: 132, align: 'left' },
+        { title: 'Site Code w/ Carrier', w: 175, align: 'left' },
+        { title: 'Subscribed BW (Mbps)', w: 145, align: 'right' },
+        { title: 'Peak Receive (bps)', w: 175, align: 'right' },
+        { title: 'Peak Transmit (bps)', w: 175, align: 'right' },
+        { title: 'Peak Duration', w: 255, align: 'left' },
+      ];
+
+      const tableW = cols.reduce((s, c) => s + c.w, 0);
+      const cssW = tableW + pad * 2;
+      const theadH = 38;
+      const rowH = 34;
+      const bodyH = breaches.length === 0 ? 78 : breaches.length * rowH;
+      const cssH = headerBlockH + theadH + bodyH + pad;
+
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = cssW * dpr;
+      offCanvas.height = cssH * dpr;
+      const ctx = offCanvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      ctx.fillStyle = pal.bg;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      ctx.font = '800 17px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.title;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`${state.shortName} Circuits Exceeding ≥ ${state.threshold}% Peak Receive or Transmit Utilization`, pad, 18);
+
+      ctx.font = '500 12px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.textSecondary;
+      ctx.fillText(`Reporting Window: ${state.dateRangeText}  •  ${breaches.length} Breach Event${breaches.length === 1 ? '' : 's'}`, pad, 44);
+
+      const tableX = pad;
+      const tableY = headerBlockH;
+
+      ctx.fillStyle = pal.tableHeaderBg;
+      ctx.fillRect(tableX, tableY, tableW, theadH);
+
+      let cx = tableX;
+      ctx.font = '700 11px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.tableHeaderText;
+      ctx.textBaseline = 'middle';
+      for (const col of cols) {
+        ctx.textAlign = col.align;
+        const tx = col.align === 'right' ? cx + col.w - 10 : cx + 10;
+        ctx.fillText(col.title, tx, tableY + theadH / 2);
+        cx += col.w;
+      }
+
+      if (breaches.length === 0) {
+        ctx.fillStyle = pal.healthyBoxBg;
+        ctx.fillRect(tableX, tableY + theadH, tableW, bodyH);
+        ctx.font = '700 13.5px Inter, system-ui, sans-serif';
+        ctx.fillStyle = pal.healthyBoxText;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          `✓ All ${state.circuits.length} ${state.shortName} circuits operated safely below the ${state.threshold}% threshold — 0 breaches detected.`,
+          tableX + tableW / 2,
+          tableY + theadH + bodyH / 2
+        );
+      } else {
+        breaches.forEach((b, idx) => {
+          const ry = tableY + theadH + idx * rowH;
+          ctx.fillStyle = idx % 2 === 1 ? pal.rowAlt : pal.rowBase;
+          ctx.fillRect(tableX, ry, tableW, rowH);
+
+          const cells = [
+            { text: b.siteCode, bold: true },
+            { text: b.circuitType },
+            { text: b.carrierName },
+            { text: b.siteCarrier, bold: true },
+            { text: formatNumber(b.availMbps, 2) },
+            { text: `${formatNumber(b.peakRxMbps, 2)} Mbps (${b.peakRxPct.toFixed(2)}%)`, alert: b.peakRxPct >= state.threshold },
+            { text: `${formatNumber(b.peakTxMbps, 2)} Mbps (${b.peakTxPct.toFixed(2)}%)`, alert: b.peakTxPct >= state.threshold },
+            { text: b.durationLabel },
+          ];
+
+          let cellX = tableX;
+          cells.forEach((cell, cIdx) => {
+            const col = cols[cIdx];
+            if (cell.alert) {
+              ctx.fillStyle = pal.alertCellBg;
+              ctx.fillRect(cellX, ry, col.w, rowH);
+            }
+            ctx.font = `${cell.bold || cell.alert ? '700' : '500'} 11px Inter, system-ui, sans-serif`;
+            ctx.fillStyle = cell.alert ? pal.valAlert : pal.textPrimary;
+            ctx.textAlign = col.align;
+            ctx.textBaseline = 'middle';
+            const tx = col.align === 'right' ? cellX + col.w - 10 : cellX + 10;
+            ctx.fillText(truncateText(ctx, cell.text, col.w - 18), tx, ry + rowH / 2);
+            cellX += col.w;
+          });
+
+          ctx.beginPath();
+          ctx.moveTo(tableX, ry + rowH);
+          ctx.lineTo(tableX + tableW, ry + rowH);
+          ctx.strokeStyle = pal.rowDivider;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        });
+      }
+
+      ctx.strokeStyle = pal.tableBorder;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tableX, tableY, tableW, theadH + bodyH);
+
+      return offCanvas;
+    }
+
+    function renderCombinedFullReportCanvas() {
+      const pal = getCanvasThemePalette();
+      const tblCanvas = renderBreachTableToCanvas();
+      const gap = 36;
+      const w = Math.max(canvas.width, tblCanvas.width);
+      const h = canvas.height + gap + tblCanvas.height;
+
+      const full = document.createElement('canvas');
+      full.width = w;
+      full.height = h;
+      const ctx = full.getContext('2d');
+      ctx.fillStyle = pal.bg;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.drawImage(canvas, Math.floor((w - canvas.width) / 2), 0);
+      ctx.drawImage(tblCanvas, Math.floor((w - tblCanvas.width) / 2), canvas.height + gap);
+      return full;
+    }
+
+    function exportBreachCsv() {
+      const state = getActiveState();
+      const headers = [
+        'Site Code',
+        'Circuit Type',
+        'Carrier Name',
+        'Site Code w/ Carrier name',
+        'Subscribed Bandwidth (Mbps)',
+        'Peak Receive (bps)',
+        'Peak Transmit (bps)',
+        'Peak Duration',
+      ];
+      const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csvLines = [
+        headers.map(escCsv).join(','),
+        ...state.breaches.map((b) => [
+          b.siteCode,
+          b.circuitType,
+          b.carrierName,
+          b.siteCarrier,
+          formatNumber(b.availMbps, 2),
+          `${formatNumber(b.peakRxMbps, 2)} Mbps (${b.peakRxPct.toFixed(2)}%)`,
+          `${formatNumber(b.peakTxMbps, 2)} Mbps (${b.peakTxPct.toFixed(2)}%)`,
+          b.durationLabel,
+        ].map(escCsv).join(',')),
+      ];
+
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const filename = `SolarWinds_${state.filePrefix}_Breaches_${state.threshold}pct.csv`;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${filename}`, 'success');
+    }
+
+    // =========================================================================
+    // Standalone DIA Peak Receive Summary Copy & Export Helpers
+    // =========================================================================
+    async function copyDiaPeakRxTableAsHtml() {
+      const state = pagesState.DIA;
+      const rows = getFilteredDiaPeakRxCircuits();
+      const headers = [
+        'Rank',
+        'Site Code',
+        'Carrier Name',
+        'Node',
+        'Subscribed Bandwidth (Mbps)',
+        'Peak Receive (Mbps)',
+        'Peak Receive (%)',
+        'Peak Timestamp',
+      ];
+
+      const thStyle = 'background:#1E3A8A;color:#FFFFFF;font-weight:700;padding:8px 12px;border:1px solid #CBD5E1;text-align:left;white-space:nowrap;';
+      const rowsHtml = rows.map((c, idx) => {
+        const bg = idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
+        const tdBase = `padding:7px 12px;border:1px solid #CBD5E1;background:${bg};color:#0F172A;white-space:nowrap;`;
+        const isHigh = c.maxRxPct >= state.threshold;
+        const rxStyle = isHigh
+          ? `${tdBase}color:#B91C1C;font-weight:700;background:#FEF2F2;text-align:right;`
+          : `${tdBase}color:#1E3A8A;font-weight:700;text-align:right;`;
+        const pctStyle = isHigh
+          ? `${tdBase}color:#B91C1C;font-weight:700;background:#FEF2F2;text-align:right;`
+          : `${tdBase}text-align:right;`;
+        const tsText = c.maxRxTimestamp ? formatFullTimestamp(c.maxRxTimestamp) : '—';
+        return `<tr>
+          <td style="${tdBase}text-align:center;">${idx + 1}</td>
+          <td style="${tdBase}font-weight:700;">${escapeHtml(c.siteCode)}</td>
+          <td style="${tdBase}">${escapeHtml(c.carrierName)}</td>
+          <td style="${tdBase}">${escapeHtml(c.node || '—')}</td>
+          <td style="${tdBase}text-align:right;">${formatNumber(c.availMbps, 2)}</td>
+          <td style="${rxStyle}">${formatNumber(c.maxRxMbps, 2)} Mbps</td>
+          <td style="${pctStyle}">${c.maxRxPct.toFixed(2)}%</td>
+          <td style="${tdBase}">${escapeHtml(tsText)}</td>
+        </tr>`;
+      }).join('');
+
+      const htmlTable = `<table style="border-collapse:collapse;font-family:Inter,Arial,sans-serif;font-size:12px;">
+        <thead><tr>${headers.map((h) => `<th style="${thStyle}">${escapeHtml(h)}</th>`).join('')}</tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+
+      const plainText = [
+        headers.join('\t'),
+        ...rows.map((c, idx) => [
+          idx + 1,
+          c.siteCode,
+          c.carrierName,
+          c.node || '—',
+          formatNumber(c.availMbps, 2),
+          `${formatNumber(c.maxRxMbps, 2)} Mbps`,
+          `${c.maxRxPct.toFixed(2)}%`,
+          c.maxRxTimestamp ? formatFullTimestamp(c.maxRxTimestamp) : '—',
+        ].join('\t')),
+      ].join('\n');
+
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              'text/html': new Blob([htmlTable], { type: 'text/html' }),
+              'text/plain': new Blob([plainText], { type: 'text/plain' }),
+            }),
+          ]);
+          showToast('DIA Peak Receive table copied! Paste directly into Outlook, Teams, Word, or Excel.', 'success');
+          return;
+        } catch (err) {
+          console.warn('ClipboardItem HTML copy failed, using execCommand fallback:', err);
+        }
+      }
+
+      const temp = document.createElement('div');
+      temp.contentEditable = 'true';
+      temp.style.position = 'fixed';
+      temp.style.left = '-9999px';
+      temp.innerHTML = htmlTable;
+      document.body.appendChild(temp);
+      const range = document.createRange();
+      range.selectNodeContents(temp);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      try {
+        document.execCommand('copy');
+        showToast('DIA Peak Receive table copied to clipboard!', 'success');
+      } catch (err) {
+        showToast('Could not copy table automatically. Try Export CSV instead.', 'error');
+      } finally {
+        sel.removeAllRanges();
+        temp.remove();
+      }
+    }
+
+    function renderDiaPeakRxTableToCanvas() {
+      const state = pagesState.DIA;
+      const pal = getCanvasThemePalette();
+      const rows = getFilteredDiaPeakRxCircuits();
+      const dpr = 2;
+      const pad = 28;
+      const headerBlockH = 76;
+
+      const cols = [
+        { title: '#', w: 46, align: 'center' },
+        { title: 'Site Code', w: 92, align: 'left' },
+        { title: 'Carrier Name', w: 145, align: 'left' },
+        { title: 'Node', w: 175, align: 'left' },
+        { title: 'Subscribed BW (Mbps)', w: 155, align: 'right' },
+        { title: 'Peak Receive (Mbps)', w: 155, align: 'right' },
+        { title: 'Peak Receive (%)', w: 125, align: 'right' },
+        { title: 'Peak Timestamp', w: 170, align: 'left' },
+      ];
+
+      const tableW = cols.reduce((s, c) => s + c.w, 0);
+      const cssW = tableW + pad * 2;
+      const theadH = 38;
+      const rowH = 32;
+      const cssH = headerBlockH + theadH + Math.max(1, rows.length) * rowH + pad;
+
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = cssW * dpr;
+      offCanvas.height = cssH * dpr;
+      const ctx = offCanvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      ctx.fillStyle = pal.bg;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      ctx.font = '800 17px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.title;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`DIA Peak Receive Utilization (Mbps) Summary (${rows.length} Circuits)`, pad, 20);
+
+      ctx.font = '500 12px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.textSecondary;
+      ctx.fillText(`Reporting Window: ${state.dateRangeText}`, pad, 46);
+
+      const tableX = pad;
+      const tableY = headerBlockH;
+
+      ctx.fillStyle = pal.tableHeaderBg;
+      ctx.fillRect(tableX, tableY, tableW, theadH);
+
+      let cx = tableX;
+      ctx.font = '700 11px Inter, system-ui, sans-serif';
+      ctx.fillStyle = pal.tableHeaderText;
+      ctx.textBaseline = 'middle';
+      for (const col of cols) {
+        ctx.textAlign = col.align;
+        const tx = col.align === 'right' ? cx + col.w - 10 : col.align === 'center' ? cx + col.w / 2 : cx + 10;
+        ctx.fillText(col.title, tx, tableY + theadH / 2);
+        cx += col.w;
+      }
+
+      rows.forEach((c, idx) => {
+        const ry = tableY + theadH + idx * rowH;
+        ctx.fillStyle = idx % 2 === 1 ? pal.rowAlt : pal.rowBase;
+        ctx.fillRect(tableX, ry, tableW, rowH);
+
+        const isHigh = c.maxRxPct >= state.threshold;
+        const tsText = c.maxRxTimestamp ? formatFullTimestamp(c.maxRxTimestamp) : '—';
+        const cells = [
+          { text: String(idx + 1), muted: true },
+          { text: c.siteCode, bold: true },
+          { text: c.carrierName },
+          { text: c.node || '—' },
+          { text: formatNumber(c.availMbps, 2) },
+          { text: `${formatNumber(c.maxRxMbps, 2)} Mbps`, bold: true, accent: !isHigh, alert: isHigh },
+          { text: `${c.maxRxPct.toFixed(2)}%`, alert: isHigh },
+          { text: tsText },
+        ];
+
+        let cellX = tableX;
+        cells.forEach((cell, cIdx) => {
+          const col = cols[cIdx];
+          if (cell.alert) {
+            ctx.fillStyle = pal.alertCellBg;
+            ctx.fillRect(cellX, ry, col.w, rowH);
+          }
+          ctx.font = `${cell.bold || cell.alert ? '700' : '500'} 11px Inter, system-ui, sans-serif`;
+          ctx.fillStyle = cell.alert
+            ? pal.valAlert
+            : cell.accent
+              ? pal.textAccent
+              : cell.muted
+                ? pal.textSecondary
+                : pal.textPrimary;
+          ctx.textAlign = col.align;
+          ctx.textBaseline = 'middle';
+          const tx = col.align === 'right' ? cellX + col.w - 10 : col.align === 'center' ? cellX + col.w / 2 : cellX + 10;
+          ctx.fillText(truncateText(ctx, cell.text, col.w - 18), tx, ry + rowH / 2);
+          cellX += col.w;
+        });
+
+        ctx.beginPath();
+        ctx.moveTo(tableX, ry + rowH);
+        ctx.lineTo(tableX + tableW, ry + rowH);
+        ctx.strokeStyle = pal.rowDivider;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+
+      ctx.strokeStyle = pal.tableBorder;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tableX, tableY, tableW, theadH + Math.max(1, rows.length) * rowH);
+
+      return offCanvas;
+    }
+
+    function exportDiaPeakRxCsv() {
+      const rows = getFilteredDiaPeakRxCircuits();
+      const headers = [
+        'Rank',
+        'Site Code',
+        'Carrier Name',
+        'Node',
+        'Subscribed Bandwidth (Mbps)',
+        'Peak Receive (Mbps)',
+        'Peak Receive (%)',
+        'Peak Timestamp',
+      ];
+      const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csvLines = [
+        headers.map(escCsv).join(','),
+        ...rows.map((c, idx) => [
+          idx + 1,
+          c.siteCode,
+          c.carrierName,
+          c.node || '',
+          formatNumber(c.availMbps, 2),
+          formatNumber(c.maxRxMbps, 2),
+          c.maxRxPct.toFixed(2),
+          c.maxRxTimestamp ? formatFullTimestamp(c.maxRxTimestamp) : '',
+        ].map(escCsv).join(',')),
+      ];
+
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const filename = 'SolarWinds_DIA_Peak_Receive_Mbps_Summary.csv';
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${filename}`, 'success');
+    }
+
+    // =========================================================================
+    // Event Listeners
+    // =========================================================================
+    themeModeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyThemePreference(btn.getAttribute('data-theme-btn'), true);
+      });
+    });
+
+    if (systemDarkQuery) {
+      const onSystemThemeChange = () => {
+        if (currentThemePref === 'system') {
+          applyThemePreference('system', false);
+        }
+      };
+      if (typeof systemDarkQuery.addEventListener === 'function') {
+        systemDarkQuery.addEventListener('change', onSystemThemeChange);
+      } else if (typeof systemDarkQuery.addListener === 'function') {
+        systemDarkQuery.addListener(onSystemThemeChange);
+      }
+    }
+
+    pageTabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchPage(btn.getAttribute('data-page'));
+      });
+    });
+
+    btnHeaderUpload.addEventListener('click', () => {
+      fileInput.value = '';
+      fileInput.click();
+    });
+
+    dropZone.addEventListener('click', () => {
+      fileInput.value = '';
+      fileInput.click();
+    });
+
+    dropZone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.value = '';
+        fileInput.click();
+      }
+    });
+
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('drop-zone-active');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('drop-zone-active');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drop-zone-active');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    function updateThreshold(newVal) {
+      const clamped = Math.max(1, Math.min(100, Number(newVal) || 80));
+      const state = getActiveState();
+      state.threshold = clamped;
+      thresholdInput.value = clamped;
+      presetButtons.forEach((btn) => {
+        const val = Number(btn.getAttribute('data-threshold'));
+        btn.className = val === clamped
+          ? 'preset-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-navy dark:text-white shadow-sm transition cursor-pointer'
+          : 'preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+      });
+      if (state.circuits.length > 0) {
+        computeBreaches(state);
+        renderAllVisuals();
+      }
+    }
+
+    presetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        updateThreshold(Number(btn.getAttribute('data-threshold')));
+      });
+    });
+
+    thresholdInput.addEventListener('change', () => {
+      updateThreshold(thresholdInput.value);
+    });
+
+    btnQuick70.addEventListener('click', () => {
+      updateThreshold(70);
+    });
+
+    topNSelect.addEventListener('change', () => {
+      const state = getActiveState();
+      state.topN = topNSelect.value === 'all' ? 'all' : Number(topNSelect.value);
+      if (state.circuits.length > 0) renderExecutiveChart();
+    });
+
+    sortBySelect.addEventListener('change', () => {
+      const state = getActiveState();
+      state.sortBy = sortBySelect.value;
+      if (state.circuits.length > 0) renderExecutiveChart();
+    });
+
+    btnCopyChartImg.addEventListener('click', () => {
+      const state = getActiveState();
+      copyCanvasToClipboard(canvas, `SolarWinds_${state.filePrefix}_Utilization_Chart.png`, 'Chart image');
+    });
+
+    btnDownloadPng.addEventListener('click', () => {
+      const state = getActiveState();
+      downloadCanvasPng(canvas, `SolarWinds_${state.filePrefix}_Utilization_Chart.png`);
+    });
+
+    btnCopyTableHtml.addEventListener('click', () => {
+      copyBreachTableAsHtml();
+    });
+
+    btnCopyTableImg.addEventListener('click', () => {
+      const state = getActiveState();
+      const tblCanvas = renderBreachTableToCanvas();
+      copyCanvasToClipboard(tblCanvas, `SolarWinds_${state.filePrefix}_Breaches_${state.threshold}pct.png`, 'Breach table image');
+    });
+
+    btnDownloadTablePng.addEventListener('click', () => {
+      const state = getActiveState();
+      const tblCanvas = renderBreachTableToCanvas();
+      downloadCanvasPng(tblCanvas, `SolarWinds_${state.filePrefix}_Breaches_${state.threshold}pct.png`);
+    });
+
+    btnExportCsv.addEventListener('click', () => {
+      exportBreachCsv();
+    });
+
+    btnCopyFullReportImg.addEventListener('click', () => {
+      const state = getActiveState();
+      const fullCanvas = renderCombinedFullReportCanvas();
+      copyCanvasToClipboard(fullCanvas, `SolarWinds_${state.filePrefix}_Full_Report_${state.threshold}pct.png`, 'Full combined report image');
+    });
+
+    btnDownloadFullReportPng.addEventListener('click', () => {
+      const state = getActiveState();
+      const fullCanvas = renderCombinedFullReportCanvas();
+      downloadCanvasPng(fullCanvas, `SolarWinds_${state.filePrefix}_Full_Report_${state.threshold}pct.png`);
+    });
+
+    diaPeakRxSearch.addEventListener('input', () => {
+      renderDiaPeakRxSection();
+    });
+
+    btnCopyDiaPeakRxHtml.addEventListener('click', () => {
+      copyDiaPeakRxTableAsHtml();
+    });
+
+    btnCopyDiaPeakRxImg.addEventListener('click', () => {
+      const tblCanvas = renderDiaPeakRxTableToCanvas();
+      copyCanvasToClipboard(tblCanvas, 'SolarWinds_DIA_Peak_Receive_Mbps_Summary.png', 'DIA Peak Receive table image');
+    });
+
+    btnDownloadDiaPeakRxPng.addEventListener('click', () => {
+      const tblCanvas = renderDiaPeakRxTableToCanvas();
+      downloadCanvasPng(tblCanvas, 'SolarWinds_DIA_Peak_Receive_Mbps_Summary.png');
+    });
+
+    btnExportDiaPeakRxCsv.addEventListener('click', () => {
+      exportDiaPeakRxCsv();
+    });
+
+    // Redraw chart responsively on window resize
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (getActiveState().circuits.length > 0) {
+          renderExecutiveChart();
+        }
+      }, 150);
+    });
+
+    // Initialize appearance toggle & default page view
+    applyThemePreference(currentThemePref, false);
+    syncPageView();
+  </script>
+</body>
+</html>
